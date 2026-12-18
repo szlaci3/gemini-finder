@@ -1,5 +1,5 @@
 import { parseLimits, validRow, validTool, type Row } from './limits.ts'
-import { lookupMethods, normalizeId, rowKey, type Metadata, type MetadataMap } from './metadata.ts'
+import { normalizeId, rowKey, type Metadata, type MetadataMap } from './metadata.ts'
 
 const key = 'gemini-finder.limits'
 export type Snapshot = ReturnType<typeof parseLimits> & { updated: string; metadata: MetadataMap }
@@ -31,9 +31,10 @@ export function restore(): Snapshot | null {
       const metadata: MetadataMap = data.metadata ?? {}
       const rows = data.rows.map(({ 'Model ID': legacyId, ...row }: Row & { 'Model ID'?: string | null }) => {
         const identity = rowKey(row)
-        if (legacyId !== undefined && !Object.hasOwn(metadata, identity)) {
-          const id = normalizeId(legacyId)
-          metadata[identity] = { id, supportedGenerationMethods: lookupMethods(id) }
+        const id = normalizeId(legacyId)
+        // Raw snapshots included a null placeholder before identifier editing existed.
+        if (id !== null) {
+          metadata[identity] = { id, ...metadata[identity] }
         }
         return row
       })
