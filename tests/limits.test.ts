@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { parseTable, sortRows } from '../src/limits.ts'
+import { importTable, restore } from '../src/storage.ts'
+
+const header = 'Model\tCategory\tRPM\tTPM\tRPD\tCharts'
+const input = [
+  header,
+  'Gemini Live 1\tLive API\t0 / 5\t0 / 65K\t0 / 20\t',
+  'Gemini Live Duplex 1\tLive API\t0 / 5\t0 / 65K\t0 / 5',
+  'Gemini Decision 2\tDecisions API\t0 / 200\t0 / 50K\t0 / 10K\t',
+].join('\r\n')
+
+test('TSV drops usage and Charts, including an omitted final Charts cell', () => {
+  const rows = parseTable(input)
+  assert.equal(rows.length, 3)
+  assert.deepEqual(rows[0], {
+    Model: 'Gemini Live 1', Category: 'Live API', RPM: '5', TPM: '65K', RPD: '20', 'Model ID': null,
+  })
+})
+
+test('Markdown maps reordered headers and preserves limit formatting', () => {
+  assert.deepEqual(parseTable([
+    '| Category | Model | rpd | TPM | RPM |',
+    '| :--- | --- | ---: | ---: | ---: |',
+    '| Live | Model 2 | 4 / 1,000 | 20K / 1.5M | 10 |',
+  ].join('\n')), [{
+    Model: 'Model 2', Category: 'Live', RPM: '10', TPM: '1.5M', RPD: '1,000', 'Model ID': null,
+  }])
+})
+
+test('rejects empty tables, duplicate or missing headers and malformed rows', () => {
+  for (const bad of ['', header, input.replace('RPD', 'RPM'), input.replace('Category', 'Other'),
+    input.replace('0 / 20', '0 / 20KB'), input.replace('0 / 5', '0 / 2 / 3'),
+    input.replace('Live API', ''), input + '\npartial', input.replaceAll('\t', '|')]) {
+    assert.throws(() => parseTable(bad))
+  }
+})
+
+test('sorts by numeric magnitude without changing import order', () => {
+  const rows = parseTable(input)
+  assert.deepEqual(sortRows(rows, { column: 'RPD', direction: 'descending' }).map(r => r.RPD),
+    ['10K', '20', '5'])
+  rows[0].TPM = '1.5M'
+  rows[2].TPM = '800,000'
+  assert.deepEqual(sortRows(rows, { column: 'TPM', direction: 'ascending' }).map(r => r.TPM),
+    ['65K', '800,000', '1.5M'])
+  assert.equal(rows[0].RPD, '20')
+})
+
+test('sorts text naturally and keeps missing IDs last in either direction', () => {
+  const rows = parseTable(input)
+  rows[1]['Model ID'] = 'model-10'
+  rows[2]['Model ID'] = 'model-2'
+  for (const direction of ['ascending', 'descending'] as const) {
+    const ids = sortRows(rows, { column: 'Model ID', direction }).map(r => r['Model ID'])
+    assert.deepEqual(ids, direction === 'ascending'
+      ? ['model-2', 'model-10', null] : ['model-10', 'model-2', null])
+  }
+})
+
+test('restores a complete snapshot and keeps it through invalid imports and write failures', () => {
+  const storage = new Map<string, string>()
+  const local = {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => { storage.set(key, value) },
+  }
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: local })
+  assert.equal(restore(), null)
+  const saved = importTable(input)
+  assert.equal(new Date(saved.updated).toISOString(), saved.updated)
+  assert.throws(() => importTable(input + '\ninvalid'))
+  assert.deepEqual(restore(), saved)
+  local.setItem = () => { throw new Error('quota exceeded') }
+  assert.throws(() => importTable(input.replace('65K', '90K')), /Could not save/)
+  assert.deepEqual(restore(), saved)
+
+  const [key] = storage.keys()
+  for (const bad of ['{', 'null', JSON.stringify({ ...saved, updated: 'yesterday' }),
+    JSON.stringify({ ...saved, rows: [] }), JSON.stringify({ ...saved, rows: [null] }),
+    JSON.stringify({ ...saved, rows: [{ ...saved.rows[0], RPM: 'x' }] })]) {
+    storage.set(key, bad)
+    assert.equal(restore(), null)
+  }
+})
