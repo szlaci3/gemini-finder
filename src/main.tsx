@@ -66,7 +66,7 @@ function App() {
       <p id="help">Paste a Google AI Studio table with Model, Category, RPM, TPM and RPD columns.</p>
       <div className="entry">
         <textarea id="source" rows={3} spellCheck={false} aria-describedby="help"
-          placeholder="Paste tab-separated text or Markdown here…"
+          placeholder="Paste tab-separated text, line-separated cells or Markdown here…"
           value={input} onChange={event => setInput(event.target.value)} />
         <button className="import" disabled={!input.trim()}>Import table <Icon name="arrow" /></button>
       </div>

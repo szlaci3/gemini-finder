@@ -11,6 +11,25 @@ const input = [
   'Gemini Decision 2\tDecisions API\t0 / 200\t0 / 50K\t0 / 10K\t',
 ].join('\r\n')
 
+const clipboard = [
+  'Model', 'Category', 'RPM', 'TPM', 'RPD', 'Charts',
+  'Gemini Live 1', 'Live API\t', '0 / 5', '0 / 65K', '0 / 20',
+  'Gemini Live Duplex 1', 'Live API\t', '0 / 5', '0 / 65K', '0 / 5',
+  'Gemini Decision 2', 'Decisions API\t', '0 / 200', '0 / 50K', '0 / 10K',
+].join('\n')
+
+test('line-separated cells match TSV with or without the Charts header', () => {
+  const expected = parseTable(input)
+  assert.deepEqual(parseTable(clipboard), expected)
+  assert.deepEqual(parseTable(clipboard.replace('Charts\n', '').replaceAll('\n', '\r\n \r\n')), expected)
+})
+
+test('rejects malformed line-separated headers and incomplete or invalid final rows', () => {
+  assert.throws(() => parseTable(clipboard.replace('RPM\nTPM', 'TPM\nRPM')))
+  assert.throws(() => parseTable(clipboard.replace('0 / 10K', '')), /row 3/)
+  assert.throws(() => parseTable(clipboard.replace('0 / 10K', 'bad / 10K')), /row 3/)
+})
+
 test('TSV drops usage and Charts, including an omitted final Charts cell', () => {
   const rows = parseTable(input)
   assert.equal(rows.length, 3)

@@ -18,8 +18,18 @@ export function validRow(row: Row): boolean {
     [row.RPM, row.TPM, row.RPD].every(value => Number.isFinite(numeric(value)))
 }
 
-export function parseTable(input: string): Row[] {
+function splitTable(input: string) {
   const lines = input.split(/\r?\n/).filter(line => line.trim())
+  if (required.every((key, i) => lines[i]?.trim().toLowerCase() === key.toLowerCase())) {
+    const values = lines.slice(required.length).map(line => line.trim())
+    if (values[0]?.toLowerCase() === 'charts') values.shift()
+    const rows: string[][] = []
+    for (let i = 0; i < values.length; i += required.length) {
+      rows.push(values.slice(i, i + required.length))
+    }
+    return { headers: required.map(key => key.toLowerCase()), rows }
+  }
+
   const tsv = lines[0]?.includes('\t')
   const cells = (line: string) => (tsv
     ? line.split('\t')
@@ -27,8 +37,7 @@ export function parseTable(input: string): Row[] {
   ).map(cell => cell.trim())
 
   const headers = cells(lines.shift() ?? '').map(name => name.toLowerCase())
-  const index = (name: string) => headers.indexOf(name.toLowerCase())
-  if (required.some(key => index(key) < 0) || new Set(headers).size !== headers.length) {
+  if (required.some(key => !headers.includes(key.toLowerCase())) || new Set(headers).size !== headers.length) {
     throw new Error('Include a single header for each of Model, Category, RPM, TPM and RPD.')
   }
   if (!tsv) {
@@ -37,10 +46,15 @@ export function parseTable(input: string): Row[] {
       throw new Error('Include the Markdown separator row below the headers.')
     }
   }
-  if (!lines.length) throw new Error('Include at least one model below the headers.')
+  return { headers, rows: lines.map(cells) }
+}
 
-  return lines.map((line, i) => {
-    const values = cells(line)
+export function parseTable(input: string): Row[] {
+  const { headers, rows } = splitTable(input)
+  if (!rows.length) throw new Error('Include at least one model below the headers.')
+  const index = (name: string) => headers.indexOf(name.toLowerCase())
+
+  return rows.map((values, i) => {
     if (values.length === headers.length - 1 && headers.at(-1) === 'charts') values.push('')
     const invalid = new Error('Check model row ' + (i + 1) + ' for missing fields or invalid limits.')
     if (values.length !== headers.length) throw invalid
