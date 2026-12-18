@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { columns, sortRows, toolColumns, type Sort } from './limits.ts'
+import { columns, isPaidOnly, sortRows, toolColumns, type Sort } from './limits.ts'
 import { importTable, restore } from './storage.ts'
 import './style.css'
 
@@ -22,9 +22,11 @@ type TableProps<C extends string> = {
   rows: Record<C | 'RPD', string | null>[]
   children?: ReactNode
   copy?: (id: string) => void
+  hidden?: boolean
+  emptyMessage?: string
 }
 
-function LimitsTable<C extends string>({ title, columns, rows, children, copy }: TableProps<C>) {
+function LimitsTable<C extends string>({ title, columns, rows, children, copy, hidden, emptyMessage }: TableProps<C>) {
   const [sort, setSort] = useState<Sort<C | 'RPD'>>({ column: 'RPD', direction: 'descending' })
 
   function changeSort(column: C) {
@@ -32,16 +34,19 @@ function LimitsTable<C extends string>({ title, columns, rows, children, copy }:
     setSort({ column, direction: descending ? 'descending' : 'ascending' })
   }
 
-  return <section aria-labelledby={title}>
+  return <section className="limits-section" aria-labelledby={title} hidden={hidden}>
     <div className="summary">
       <h2 id={title}>{title} <span>{rows.length}</span></h2>
+      <div className="legend" title="RPM Requests/min · TPM Tokens/min · RPD Requests/day">
+        <strong>RPM</strong> Requests/min&nbsp;&nbsp; <strong>TPM</strong> Tokens/min&nbsp;&nbsp; <strong>RPD</strong> Requests/day
+      </div>
       {children}
     </div>
     <div className="grid" tabIndex={0} role="region" aria-label={'Scrollable ' + title}>
       <table aria-labelledby={title}>
         <thead><tr>{columns.map(column => {
           const active = sort.column === column
-          return <th key={column} scope="col" aria-sort={active ? sort.direction : undefined}>
+            return <th key={column} scope="col" className={['RPM', 'TPM', 'RPD'].includes(column) ? 'numeric' : undefined} aria-sort={active ? sort.direction : undefined}>
             <button onClick={() => changeSort(column)}>
               {column}<span aria-hidden="true">{active ? sort.direction === 'descending' ? '↓' : '↑' : '↕'}</span>
             </button>
@@ -55,20 +60,20 @@ function LimitsTable<C extends string>({ title, columns, rows, children, copy }:
               return <td key={column}><span className="category">{value}</span></td>
             }
             if (column === 'Model ID' && copy) {
-              return <td key={column}>{value === null ? <span className="missing">null</span> :
-                <button className="copy" aria-label={'Copy ' + value} onClick={() => copy(value)}>
-                  {value}<Icon name="copy" />
-                </button>}
+              return <td key={column}>
+                <button className="copy" aria-label={'Copy ' + (value ?? 'null')} onClick={() => copy(value ?? 'null')}>
+                  {value ?? 'null'}<Icon name="copy" />
+                </button>
               </td>
             }
-            return <td key={column}>{value}</td>
+            return <td key={column} className={['RPM', 'TPM', 'RPD'].includes(column) ? 'numeric' : undefined}>{value}</td>
           })}</tr>
         )}</tbody>
       </table>
       {!rows.length && <div className="empty">
         <Icon name="table" />
-        <strong>No models imported</strong>
-        <p>Import a table to compare model limits.</p>
+        <strong>{emptyMessage ?? 'No models imported'}</strong>
+        {!emptyMessage && <p>Import a table to compare model limits.</p>}
       </div>}
     </div>
   </section>
@@ -79,6 +84,13 @@ function App() {
   const [input, setInput] = useState('')
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
+  const [importOpen, setImportOpen] = useState(false)
+  const [showPaidOnly, setShowPaidOnly] = useState(false)
+  const [activeTable, setActiveTable] = useState<'Models' | 'Tools'>('Models')
+
+  const models = (data?.rows ?? []).filter(row => showPaidOnly || !isPaidOnly(row))
+  const tools = (data?.tools ?? []).filter(row => showPaidOnly || !isPaidOnly(row))
+  const hasTools = !!data?.tools.length
 
   function submit() {
     setStatus('')
@@ -87,6 +99,8 @@ function App() {
       setData(next)
       setInput('')
       setError('')
+      setImportOpen(false)
+      setActiveTable('Models')
       setStatus('Imported ' + next.rows.length + ' model' + (next.rows.length === 1 ? '' : 's'))
     } catch (reason) {
       setError((reason as Error).message)
@@ -102,7 +116,7 @@ function App() {
     }
   }
 
-  return <main>
+  return <main className={importOpen ? 'import-open' : 'import-collapsed'}>
     <header>
       <h1>
         <svg className="logo" aria-hidden="true" viewBox="0 0 32 32">
@@ -111,24 +125,41 @@ function App() {
         </svg>
         Gemini Finder
       </h1>
-      <span className="privacy"><Icon name="lock" />Stored in this browser</span>
-    </header>
-    <form onSubmit={event => { event.preventDefault(); submit() }}>
-      <label htmlFor="source"><Icon name="clipboard" />Import rate limits</label>
-      <p id="help">Paste the full Google AI Studio rate limits page or a table with Model, Category, RPM, TPM and RPD columns.</p>
-      <div className="entry">
-        <textarea id="source" rows={3} spellCheck={false} aria-describedby="help"
-          placeholder="Paste tab-separated text, line-separated cells or Markdown here…"
-          value={input} onChange={event => setInput(event.target.value)} />
-        <button className="import" disabled={!input.trim()}>Import table <Icon name="arrow" /></button>
+      <div className="header-actions">
+        <span className="privacy"><Icon name="lock" />Stored in this browser</span>
+        <button className="small-button" aria-pressed={showPaidOnly} onClick={() => setShowPaidOnly(value => !value)}>
+          {showPaidOnly ? 'Hide paid-only models' : 'Show paid-only models'}
+        </button>
       </div>
-      {error && <p role="alert">{error}</p>}
-    </form>
-    <LimitsTable title="Models" columns={columns} rows={data?.rows ?? []} copy={copy}>
+    </header>
+    <div className="import-panel">
+      <button className="import-toggle" aria-expanded={importOpen} aria-controls="import-form" onClick={() => setImportOpen(value => !value)}>
+        <Icon name="clipboard" />Import rate limits <span aria-hidden="true">{importOpen ? '▾' : '▸'}</span>
+      </button>
+      <form id="import-form" hidden={!importOpen} onSubmit={event => { event.preventDefault(); submit() }}>
+        <p id="help">Paste the full Google AI Studio rate limits page or a table with Model, Category, RPM, TPM and RPD columns.</p>
+        <div className="entry">
+          <textarea id="source" rows={3} spellCheck={false} aria-label="Rate limits to import" aria-describedby="help"
+            placeholder="Paste tab-separated text, line-separated cells or Markdown here…"
+            value={input} onChange={event => setInput(event.target.value)} />
+          <button className="import" disabled={!input.trim()}>Import table <Icon name="arrow" /></button>
+        </div>
+        {error && <p role="alert">{error}</p>}
+      </form>
+    </div>
+    {hasTools && <nav className="table-nav" aria-label="Rate limit tables">
+      <button className="small-button" aria-pressed={activeTable === 'Models'} onClick={() => setActiveTable('Models')}>Models</button>
+      <button className="small-button" aria-pressed={activeTable === 'Tools'} onClick={() => setActiveTable('Tools')}>Tools</button>
+    </nav>}
+    <LimitsTable title="Models" columns={columns} rows={models} copy={copy} hidden={hasTools && activeTable === 'Tools'}
+      emptyMessage={data ? 'No models with available limits' : undefined}>
       <div role="status">{status}</div>
       {data && <time dateTime={data.updated}>Updated on {new Date(data.updated).toLocaleString()}</time>}
     </LimitsTable>
-    {!!data?.tools.length && <LimitsTable title="Tools" columns={toolColumns} rows={data.tools} />}
+    {hasTools && <LimitsTable title="Tools" columns={toolColumns} rows={tools} hidden={activeTable !== 'Tools'}
+      emptyMessage="No tools with available limits">
+      {data && <time dateTime={data.updated}>Updated on {new Date(data.updated).toLocaleString()}</time>}
+    </LimitsTable>}
   </main>
 }
 

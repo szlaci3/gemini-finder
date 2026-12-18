@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { parseLimits, parseTable, sortRows } from '../src/limits.ts'
+import { isPaidOnly, parseLimits, parseTable, sortRows } from '../src/limits.ts'
 import { importTable, restore } from '../src/storage.ts'
 
 const header = 'Model\tCategory\tRPM\tTPM\tRPD\tCharts'
+
+test('identifies paid-only models and tools using numeric zero and missing limits', () => {
+  assert.equal(isPaidOnly({ RPM: '0', TPM: '0.0', RPD: '0K' }), true)
+  assert.equal(isPaidOnly({ RPM: '-', TPM: '-', RPD: '0' }), true)
+  assert.equal(isPaidOnly({ RPM: '-', TPM: '-', RPD: '1.5K' }), false)
+  assert.equal(isPaidOnly({ RPM: 'Unlimited', TPM: '0', RPD: '0' }), false)
+})
 const input = [
   header,
   'Gemini Live 1\tLive API\t0 / 5\t0 / 65K\t0 / 20\t',

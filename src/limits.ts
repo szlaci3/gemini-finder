@@ -1,6 +1,6 @@
 const required = ['Model', 'Category', 'RPM', 'TPM', 'RPD'] as const
 const pageHeader = [...required, 'Charts']
-export const columns = [...required, 'Model ID'] as const
+export const columns = ['Model', 'Model ID', 'Category', 'RPM', 'TPM', 'RPD'] as const
 export const toolColumns = ['Model', 'Tool', 'RPM', 'TPM', 'RPD'] as const
 export type Column = typeof columns[number]
 export type Row = Record<typeof required[number], string> & { 'Model ID': string | null }
@@ -20,6 +20,10 @@ function limitValue(value: string) {
   if (value === 'Unlimited') return Infinity
   const number = numeric(value)
   return Number.isFinite(number) ? number : NaN
+}
+
+export function isPaidOnly(row: Pick<Row, 'RPM' | 'TPM' | 'RPD'>) {
+  return [row.RPM, row.TPM, row.RPD].every(value => value === '-' || limitValue(value) === 0)
 }
 
 function nonempty(value: unknown) {
