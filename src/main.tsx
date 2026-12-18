@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { columns, sortRows, type Column, type Sort } from './limits.ts'
+import { columns, sortRows, toolColumns, type Sort } from './limits.ts'
 import { importTable, restore } from './storage.ts'
 import './style.css'
 
@@ -16,17 +16,69 @@ function Icon({ name }: { name: keyof typeof icons }) {
   return <svg aria-hidden="true" viewBox="0 0 24 24"><path d={icons[name]} /></svg>
 }
 
+type TableProps<C extends string> = {
+  title: string
+  columns: readonly C[]
+  rows: Record<C | 'RPD', string | null>[]
+  children?: ReactNode
+  copy?: (id: string) => void
+}
+
+function LimitsTable<C extends string>({ title, columns, rows, children, copy }: TableProps<C>) {
+  const [sort, setSort] = useState<Sort<C | 'RPD'>>({ column: 'RPD', direction: 'descending' })
+
+  function changeSort(column: C) {
+    const descending = sort.column === column && sort.direction === 'ascending'
+    setSort({ column, direction: descending ? 'descending' : 'ascending' })
+  }
+
+  return <section aria-labelledby={title}>
+    <div className="summary">
+      <h2 id={title}>{title} <span>{rows.length}</span></h2>
+      {children}
+    </div>
+    <div className="grid" tabIndex={0} role="region" aria-label={'Scrollable ' + title}>
+      <table aria-labelledby={title}>
+        <thead><tr>{columns.map(column => {
+          const active = sort.column === column
+          return <th key={column} scope="col" aria-sort={active ? sort.direction : undefined}>
+            <button onClick={() => changeSort(column)}>
+              {column}<span aria-hidden="true">{active ? sort.direction === 'descending' ? '↓' : '↑' : '↕'}</span>
+            </button>
+          </th>
+        })}</tr></thead>
+        <tbody>{sortRows(rows, sort).map((row, i) =>
+          <tr key={i}>{columns.map(column => {
+            const value = row[column]
+            if (column === 'Model') return <th key={column} scope="row">{value}</th>
+            if (column === 'Category' || column === 'Tool') {
+              return <td key={column}><span className="category">{value}</span></td>
+            }
+            if (column === 'Model ID' && copy) {
+              return <td key={column}>{value === null ? <span className="missing">null</span> :
+                <button className="copy" aria-label={'Copy ' + value} onClick={() => copy(value)}>
+                  {value}<Icon name="copy" />
+                </button>}
+              </td>
+            }
+            return <td key={column}>{value}</td>
+          })}</tr>
+        )}</tbody>
+      </table>
+      {!rows.length && <div className="empty">
+        <Icon name="table" />
+        <strong>No models imported</strong>
+        <p>Import a table to compare model limits.</p>
+      </div>}
+    </div>
+  </section>
+}
+
 function App() {
   const [data, setData] = useState(restore)
   const [input, setInput] = useState('')
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
-  const [sort, setSort] = useState<Sort>({ column: 'RPD', direction: 'descending' })
-
-  function changeSort(column: Column) {
-    const descending = sort.column === column && sort.direction === 'ascending'
-    setSort({ column, direction: descending ? 'descending' : 'ascending' })
-  }
 
   function submit() {
     setStatus('')
@@ -63,7 +115,7 @@ function App() {
     </header>
     <form onSubmit={event => { event.preventDefault(); submit() }}>
       <label htmlFor="source"><Icon name="clipboard" />Import rate limits</label>
-      <p id="help">Paste a Google AI Studio table with Model, Category, RPM, TPM and RPD columns.</p>
+      <p id="help">Paste the full Google AI Studio rate limits page or a table with Model, Category, RPM, TPM and RPD columns.</p>
       <div className="entry">
         <textarea id="source" rows={3} spellCheck={false} aria-describedby="help"
           placeholder="Paste tab-separated text, line-separated cells or Markdown here…"
@@ -72,43 +124,11 @@ function App() {
       </div>
       {error && <p role="alert">{error}</p>}
     </form>
-    <section aria-labelledby="limits">
-      <div className="summary">
-        <h2 id="limits">Rate limits <span>{data?.rows.length ?? 0}</span></h2>
-        <div role="status">{status}</div>
-        {data && <time dateTime={data.updated}>Updated on {new Date(data.updated).toLocaleString()}</time>}
-      </div>
-      <div className="grid" tabIndex={0} role="region" aria-label="Scrollable rate limits">
-        <table aria-labelledby="limits">
-          <thead><tr>{columns.map(column => {
-            const active = sort.column === column
-            return <th key={column} scope="col" aria-sort={active ? sort.direction : undefined}>
-              <button onClick={() => changeSort(column)}>
-                {column}<span aria-hidden="true">{active ? sort.direction === 'descending' ? '↓' : '↑' : '↕'}</span>
-              </button>
-            </th>
-          })}</tr></thead>
-          <tbody>{data && sortRows(data.rows, sort).map((row, i) =>
-            <tr key={i}>
-              <th scope="row">{row.Model}</th>
-              <td><span className="category">{row.Category}</span></td>
-              <td>{row.RPM}</td><td>{row.TPM}</td><td>{row.RPD}</td>
-              <td>{row['Model ID'] === null ? <span className="missing">null</span> :
-                <button className="copy" aria-label={'Copy ' + row['Model ID']}
-                  onClick={() => copy(row['Model ID']!)}>
-                  {row['Model ID']}<Icon name="copy" />
-                </button>}
-              </td>
-            </tr>
-          )}</tbody>
-        </table>
-        {!data && <div className="empty">
-          <Icon name="table" />
-          <strong>No models imported</strong>
-          <p>Import a table to compare model limits.</p>
-        </div>}
-      </div>
-    </section>
+    <LimitsTable title="Models" columns={columns} rows={data?.rows ?? []} copy={copy}>
+      <div role="status">{status}</div>
+      {data && <time dateTime={data.updated}>Updated on {new Date(data.updated).toLocaleString()}</time>}
+    </LimitsTable>
+    {!!data?.tools.length && <LimitsTable title="Tools" columns={toolColumns} rows={data.tools} />}
   </main>
 }
 

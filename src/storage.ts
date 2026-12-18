@@ -1,10 +1,10 @@
-import { parseTable, validRow, type Row } from './limits.ts'
+import { parseLimits, validRow, validTool } from './limits.ts'
 
 const key = 'gemini-finder.limits'
-type Snapshot = { rows: Row[]; updated: string }
+type Snapshot = ReturnType<typeof parseLimits> & { updated: string }
 
 export function importTable(input: string): Snapshot {
-  const snapshot = { rows: parseTable(input), updated: new Date().toISOString() }
+  const snapshot = { ...parseLimits(input), updated: new Date().toISOString() }
   try {
     localStorage.setItem(key, JSON.stringify(snapshot))
   } catch {
@@ -16,9 +16,11 @@ export function importTable(input: string): Snapshot {
 export function restore(): Snapshot | null {
   try {
     const data = JSON.parse(localStorage.getItem(key) ?? 'null')
+    const tools = data?.tools === undefined ? [] : data.tools
     if (Array.isArray(data?.rows) && data.rows.length && data.rows.every(validRow) &&
+        Array.isArray(tools) && tools.every(validTool) &&
         typeof data.updated === 'string' && new Date(data.updated).toISOString() === data.updated) {
-      return data
+      return { rows: data.rows, tools, updated: data.updated }
     }
   } catch {
     // Storage can be blocked or contain unreadable data.
