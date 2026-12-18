@@ -1,10 +1,10 @@
 const required = ['Model', 'Category', 'RPM', 'TPM', 'RPD'] as const
 const pageHeader = [...required, 'Charts']
-export const columns = ['Model', 'Model ID', 'Category', 'RPM', 'TPM', 'RPD'] as const
-export const toolColumns = ['Model', 'Tool', 'RPM', 'TPM', 'RPD'] as const
+export const columns = ['Model', 'Model ID', 'Verified', 'Category', 'RPM', 'TPM', 'RPD', 'Supported Methods', 'Comment'] as const
+export const toolColumns = ['Model', 'Tool ID', 'Verified', 'Tool', 'RPM', 'TPM', 'RPD', 'Supported Methods', 'Comment'] as const
 export type Column = typeof columns[number]
-export type Row = Record<typeof required[number], string> & { 'Model ID': string | null }
-export type ToolRow = Record<typeof toolColumns[number], string>
+export type Row = Record<typeof required[number], string>
+export type ToolRow = Record<'Model' | 'Tool' | 'RPM' | 'TPM' | 'RPD', string>
 export type Sort<C extends string = Column> = { column: C; direction: 'ascending' | 'descending' }
 
 const factors: Record<string, number> = { K: 1e3, M: 1e6, B: 1e9, T: 1e12 }
@@ -36,8 +36,7 @@ function validLimits(row: Row | ToolRow) {
 }
 
 export function validRow(row: Row): boolean {
-  return validLimits(row) && nonempty(row.Category) &&
-    (row['Model ID'] === null || nonempty(row['Model ID']))
+  return validLimits(row) && nonempty(row.Category)
 }
 
 export function validTool(row: ToolRow): boolean {
@@ -128,7 +127,7 @@ export function parseLimits(input: string) {
   const { models, tools } = splitTables(input)
   return {
     rows: parseRows(models, 'model',
-      (Model, Category, limits) => ({ Model, Category, ...limits, 'Model ID': null }), validRow),
+      (Model, Category, limits) => ({ Model, Category, ...limits }), validRow),
     tools: tools ? parseRows(tools, 'tool',
       (Model, Tool, limits) => ({ Model, Tool, ...limits }), validTool) : [],
   }

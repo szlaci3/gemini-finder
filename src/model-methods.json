@@ -1,0 +1,340 @@
+{
+  "models/gemini-2.5-flash-preview-tts": [
+    "countTokens",
+    "generateContent"
+  ],
+  "models/gemini-2.5-pro-preview-tts": [
+    "countTokens",
+    "generateContent",
+    "batchGenerateContent"
+  ],
+  "models/gemma-4-26b-a4b-it": [
+    "generateContent",
+    "countTokens"
+  ],
+  "models/gemma-4-31b-it": [
+    "generateContent",
+    "countTokens"
+  ],
+  "models/gemini-flash-latest": [
+    "generateContent",
+    "countTokens",
+    "createCachedContent",
+    "batchGenerateContent"
+  ],
+  "models/gemini-flash-lite-latest": [
+    "generateContent",
+    "countTokens",
+    "createCachedContent",
+    "batchGenerateContent"
+  ],
+  "models/gemini-pro-latest": [
+    "generateContent",
+    "countTokens",
+    "createCachedContent",
+    "batchGenerateContent"
+  ],
+  "models/gemini-2.5-pro": [
+    "generateContent",
+    "countTokens",
+    "createCachedContent",
+    "batchGenerateContent"
+  ],
+  "models/gemini-2.5-flash": [
+    "generateContent",
+    "countTokens",
+    "createCachedContent",
+    "batchGenerateContent"
+  ],
+  "models/gemini-2.5-flash-lite": [
+    "generateContent",
+    "countTokens",
+    "createCachedContent",
+    "batchGenerateContent"
+  ],
+  "models/gemini-2.5-flash-image": [
+    "generateContent",
+    "countTokens",
+    "batchGenerateContent"
+  ],
+  "models/gemini-3-flash-preview": [
+    "generateContent",
+    "countTokens",
+    "createCachedContent",
+    "batchGenerateContent"
+  ],
+  "models/gemini-3.1-pro-preview": [
+    "generateContent",
+    "countTokens",
+    "createCachedContent",
+    "batchGenerateContent"
+  ],
+  "models/gemini-3.1-pro-preview-customtools": [
+    "generateContent",
+    "countTokens",
+    "createCachedContent",
+    "batchGenerateContent"
+  ],
+  "models/gemini-3.1-flash-lite-preview": [
+    "generateContent",
+    "countTokens",
+    "createCachedContent",
+    "batchGenerateContent"
+  ],
+  "models/gemini-3.1-flash-lite": [
+    "generateContent",
+    "countTokens",
+    "createCachedContent",
+    "batchGenerateContent"
+  ],
+  "models/gemini-3-pro-image-preview": [
+    "generateContent",
+    "countTokens",
+    "batchGenerateContent"
+  ],
+  "models/gemini-3-pro-image": [
+    "generateContent",
+    "countTokens",
+    "batchGenerateContent"
+  ],
+  "models/nano-banana-pro-preview": [
+    "generateContent",
+    "countTokens",
+    "batchGenerateContent"
+  ],
+  "models/gemini-3.1-flash-image-preview": [
+    "generateContent",
+    "countTokens",
+    "batchGenerateContent"
+  ],
+  "models/gemini-3.1-flash-image": [
+    "generateContent",
+    "countTokens",
+    "batchGenerateContent"
+  ],
+  "models/gemini-3.1-flash-lite-image": [
+    "generateContent",
+    "countTokens",
+    "batchGenerateContent"
+  ],
+  "models/gemini-nano-banana-2.1": [
+    "generateContent",
+    "countTokens",
+    "batchGenerateContent"
+  ],
+  "models/gemini-nano-banana-3": [
+    "generateContent",
+    "countTokens",
+    "batchGenerateContent"
+  ],
+  "models/gemini-3.5-flash": [
+    "generateContent",
+    "countTokens",
+    "createCachedContent",
+    "batchGenerateContent"
+  ],
+  "models/gemini-3.5-flash-lite": [
+    "generateContent",
+    "countTokens",
+    "createCachedContent",
+    "batchGenerateContent"
+  ],
+  "models/gemini-omni-flash-preview": [
+    "generateContent",
+    "countTokens"
+  ],
+  "models/gemini-omni-1.1-flash": [
+    "generateContent",
+    "countTokens"
+  ],
+  "models/gemini-omni-1.2-flash": [
+    "generateContent",
+    "countTokens"
+  ],
+  "models/gemini-3.5-transcribe": [
+    "generateContent",
+    "countTokens"
+  ],
+  "models/gemini-3.6-flash": [
+    "generateContent",
+    "countTokens",
+    "createCachedContent",
+    "batchGenerateContent"
+  ],
+  "models/gemini-3.7-flash": [
+    "generateContent",
+    "countTokens",
+    "createCachedContent",
+    "batchGenerateContent"
+  ],
+  "models/gemini-3.8-flash": [
+    "generateContent",
+    "countTokens",
+    "createCachedContent",
+    "batchGenerateContent"
+  ],
+  "models/gemini-4-argon": [
+    "generateContent",
+    "countTokens",
+    "batchGenerateContent"
+  ],
+  "models/gemini-4-carbon": [
+    "generateContent",
+    "countTokens",
+    "batchGenerateContent"
+  ],
+  "models/gemini-4-hydrogen": [
+    "generateContent",
+    "countTokens",
+    "batchGenerateContent"
+  ],
+  "models/gemini-4-neon": [
+    "generateContent",
+    "countTokens",
+    "batchGenerateContent"
+  ],
+  "models/gemini-helium": [
+    "generateContent",
+    "countTokens",
+    "batchGenerateContent"
+  ],
+  "models/gemini-4-helium": [
+    "generateContent",
+    "countTokens",
+    "batchGenerateContent"
+  ],
+  "models/lyria-3-clip-preview": [
+    "generateContent",
+    "countTokens"
+  ],
+  "models/lyria-3-pro-preview": [
+    "generateContent",
+    "countTokens"
+  ],
+  "models/lyria-3.5": [
+    "generateContent",
+    "countTokens"
+  ],
+  "models/lyria-4": [
+    "generateContent",
+    "countTokens"
+  ],
+  "models/gemini-3.1-flash-tts-preview": [
+    "generateContent",
+    "countTokens",
+    "batchGenerateContent"
+  ],
+  "models/gemini-3.8-flash-tts": [
+    "generateContent",
+    "countTokens",
+    "batchGenerateContent"
+  ],
+  "models/gemini-3.8-flash-lite-tts": [
+    "generateContent",
+    "countTokens",
+    "batchGenerateContent"
+  ],
+  "models/gemini-robotics-er-2-preview": [
+    "generateContent",
+    "countTokens",
+    "createCachedContent",
+    "batchGenerateContent"
+  ],
+  "models/gemini-2.5-computer-use-preview-10-2025": [
+    "generateContent",
+    "countTokens"
+  ],
+  "models/gemini-transcribe-1": [
+    "generateContent",
+    "countTokens"
+  ],
+  "models/antigravity-preview-05-2026": [
+    "generateContent",
+    "countTokens"
+  ],
+  "models/antigravity-preview-09-2026": [
+    "generateContent",
+    "countTokens"
+  ],
+  "models/antigravity-preview-latest": [
+    "generateContent",
+    "countTokens"
+  ],
+  "models/deep-research-max-preview-04-2026": [
+    "generateContent",
+    "countTokens"
+  ],
+  "models/deep-research-preview-04-2026": [
+    "generateContent",
+    "countTokens"
+  ],
+  "models/gemini-embedding-001": [
+    "embedContent",
+    "countTextTokens",
+    "countTokens",
+    "asyncBatchEmbedContent"
+  ],
+  "models/gemini-embedding-2-preview": [
+    "embedContent",
+    "countTextTokens",
+    "countTokens",
+    "asyncBatchEmbedContent"
+  ],
+  "models/gemini-embedding-2": [
+    "embedContent",
+    "countTextTokens",
+    "countTokens",
+    "asyncBatchEmbedContent"
+  ],
+  "models/aqa": [
+    "generateAnswer"
+  ],
+  "models/gemini-3.5-transcribe-live": [
+    "bidiGenerateContent"
+  ],
+  "models/gemini-2.5-flash-native-audio-latest": [
+    "countTokens",
+    "bidiGenerateContent"
+  ],
+  "models/gemini-2.5-flash-native-audio-preview-09-2025": [
+    "countTokens",
+    "bidiGenerateContent"
+  ],
+  "models/gemini-2.5-flash-native-audio-preview-12-2025": [
+    "countTokens",
+    "bidiGenerateContent"
+  ],
+  "models/gemini-3.1-flash-live-preview": [
+    "bidiGenerateContent"
+  ],
+  "models/gemini-3.8-live": [
+    "bidiGenerateContent"
+  ],
+  "models/gemini-3.8-live-extended-thinking": [
+    "bidiGenerateContent"
+  ],
+  "models/gemini-4-live": [
+    "bidiGenerateContent"
+  ],
+  "models/gemini-live-1": null,
+  "models/gemini-live-duplex-1": null,
+  "models/genie-4": null,
+  "models/gemini-robotics-er-2-streaming-preview": [
+    "bidiGenerateContent"
+  ],
+  "models/gemini-3.5-live-translate-preview": [
+    "bidiGenerateContent"
+  ],
+  "models/gemini-4-live-translate": [
+    "bidiGenerateContent"
+  ],
+  "models/gemini-transcribe-live-1": [
+    "bidiGenerateContent"
+  ],
+  "models/gemini-decision-1": [
+    "createDecision"
+  ],
+  "models/gemini-decision-2": [
+    "createDecision"
+  ]
+}

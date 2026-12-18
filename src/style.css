@@ -98,7 +98,7 @@ h2 span, .category {
 [role=status] { color: #88dec7; font-size: 13px; overflow-wrap: anywhere }
 .grid { overflow: auto; max-height: 75vh }
 table { width: 100%; border-spacing: 0; white-space: nowrap; text-align: left }
-th, td { padding: 10px 16px; border-bottom: 1px solid var(--border) }
+th, td { padding: 10px 8px; border-bottom: 1px solid var(--border) }
 th { font-weight: 600 }
 thead th {
   position: sticky;
@@ -133,5 +133,20 @@ tbody tr:hover { background: #1b2030 }
   .summary > time, .summary > [role=status]:not(:empty) { flex-basis: 100% }
   .entry { flex-direction: column; align-items: stretch }
   .import { justify-content: center }
-  th, td { padding-inline: 10px }
+  th, td { padding-inline: 6px }
 }
+.cell-input, select {
+  font: inherit;
+  color: inherit;
+  background: #0e111a;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 3px 6px;
+}
+.cell-input { width: 15ch; font-size: 13px }
+.id-cell { display: flex; align-items: center; gap: 5px }
+.id-cell .cell-input { width: 23ch; font-family: Consolas, monospace }
+.copy:disabled { opacity: .35; cursor: default }
+.duplicate { color: #ffca80; font-size: 12px }
+.method-filter { font-size: 12px; font-weight: 400 }
+input[type=checkbox] { accent-color: var(--accent) }

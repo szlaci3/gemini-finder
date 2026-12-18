@@ -36,7 +36,7 @@ const page = 'Rate limits\nModel\nOverview\n' + tables + '\nPeak usage trends\nM
 
 test('imports both tables with mixed separators and ignores surrounding page content', () => {
   const expected = {
-    rows: [{ Model: 'Live', Category: 'Audio', RPM: 'Unlimited', TPM: '-', RPD: 'Unlimited', 'Model ID': null }],
+    rows: [{ Model: 'Live', Category: 'Audio', RPM: 'Unlimited', TPM: '-', RPD: 'Unlimited' }],
     tools: [
       { Model: 'Live', Tool: 'Map grounding', RPM: '-', TPM: '-', RPD: '0' },
       { Model: 'Default', Tool: 'Search grounding', RPM: '-', TPM: '-', RPD: '1.5K' },
@@ -71,7 +71,7 @@ test('TSV drops usage and Charts, including an omitted final Charts cell', () =>
   const rows = parseTable(input)
   assert.equal(rows.length, 3)
   assert.deepEqual(rows[0], {
-    Model: 'Gemini Live 1', Category: 'Live API', RPM: '5', TPM: '65K', RPD: '20', 'Model ID': null,
+    Model: 'Gemini Live 1', Category: 'Live API', RPM: '5', TPM: '65K', RPD: '20',
   })
 })
 
@@ -81,7 +81,7 @@ test('Markdown maps reordered headers and preserves limit formatting', () => {
     '| :--- | --- | ---: | ---: | ---: |',
     '| Live | Model 2 | 4 / 1,000 | 20K / 1.5M | 10 |',
   ].join('\n')), [{
-    Model: 'Model 2', Category: 'Live', RPM: '10', TPM: '1.5M', RPD: '1,000', 'Model ID': null,
+    Model: 'Model 2', Category: 'Live', RPM: '10', TPM: '1.5M', RPD: '1,000',
   }])
 })
 
@@ -113,7 +113,7 @@ test('sorts Unlimited above numbers and keeps missing limits last', () => {
 })
 
 test('sorts text naturally and keeps missing IDs last in either direction', () => {
-  const rows = parseTable(input)
+  const rows = parseTable(input).map(row => ({ ...row, 'Model ID': null as string | null }))
   rows[1]['Model ID'] = 'model-10'
   rows[2]['Model ID'] = 'model-2'
   for (const direction of ['ascending', 'descending'] as const) {
@@ -144,7 +144,7 @@ test('restores a complete snapshot and keeps it through invalid imports and writ
   const [key] = storage.keys()
   const legacy = { rows: parseTable(input), updated: saved.updated }
   storage.set(key, JSON.stringify(legacy))
-  assert.deepEqual(restore(), { ...legacy, tools: [] })
+  assert.deepEqual(restore(), { ...legacy, tools: [], metadata: {} })
 
   for (const bad of ['{', 'null', JSON.stringify({ ...saved, tools: [null] }),
     JSON.stringify({ ...saved, updated: 'yesterday' }),
