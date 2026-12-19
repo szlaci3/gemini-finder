@@ -88,6 +88,7 @@ test('strict validation rejects malformed, incomplete or private fields, with sa
   const html = serializeDatasetHtml(publication)
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/)
   assert.doesNotMatch(html, /<script|<img/i)
+  assert.doesNotMatch(html, /<\/body>/i)
   const markdown = serializeDatasetMarkdown(publication)
   assert.match(markdown, /&lt;script&gt;/)
   assert.ok(markdown.includes('\\| \\!\\[image\\]\\('))
