@@ -2,17 +2,26 @@ const required = ['Model', 'Category', 'RPM', 'TPM', 'RPD'] as const
 const pageHeader = [...required, 'Charts']
 export const columns = ['Model', 'Model ID', 'Verified', 'Category', 'RPM', 'TPM', 'RPD', 'Supported Methods', 'Comment'] as const
 export const toolColumns = ['Model', 'Tool ID', 'Verified', 'Tool', 'RPM', 'TPM', 'RPD', 'Supported Methods', 'Comment'] as const
+export const toolTypes = ['Map grounding', 'Search grounding'] as const
 export type Column = typeof columns[number]
 export type Row = Record<typeof required[number], string>
 export type ToolRow = Record<'Model' | 'Tool' | 'RPM' | 'TPM' | 'RPD', string>
 export type Sort<C extends string = Column> = { column: C; direction: 'ascending' | 'descending' }
 
-const factors: Record<string, number> = { K: 1e3, M: 1e6, B: 1e9, T: 1e12 }
+const exponents: Record<string, number> = { K: 3, M: 6, B: 9, T: 12 }
+
+function magnitude(value: string) {
+  const match = /^((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*([KMBT]?)$/i.exec(value)
+  if (!match) return null
+  const [whole, fraction = ''] = match[1].replaceAll(',', '').split('.')
+  const digits = whole + fraction
+  const shift = (exponents[match[2].toUpperCase()] ?? 0) - fraction.length
+  return { digits, shift }
+}
 
 function numeric(value: string) {
-  const match = /^((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*([KMBT]?)$/i.exec(value)
-  if (!match) return NaN
-  return Number(match[1].replaceAll(',', '')) * (factors[match[2].toUpperCase()] ?? 1)
+  const parsed = magnitude(value)
+  return parsed ? Number(parsed.digits + 'e' + parsed.shift) : NaN
 }
 
 function limitValue(value: string) {
@@ -20,6 +29,19 @@ function limitValue(value: string) {
   if (value === 'Unlimited') return Infinity
   const number = numeric(value)
   return Number.isFinite(number) ? number : NaN
+}
+
+// Publication needs exact integers, even where Number would round a fractional
+// value to an apparently safe integer. Sorting still accepts the original formats.
+export function exactLimitValue(value: string): number | null {
+  if (value === '-') return null
+  if (value === 'Unlimited') return Infinity
+  const parsed = magnitude(value)
+  if (!parsed) return NaN
+  const { digits, shift } = parsed
+  if (shift < 0 && /[1-9]/.test(digits.slice(shift))) return NaN
+  const number = Number(digits + 'e' + shift)
+  return Number.isSafeInteger(number) ? number : NaN
 }
 
 export function isPaidOnly(row: Pick<Row, 'RPM' | 'TPM' | 'RPD'>) {
@@ -40,7 +62,7 @@ export function validRow(row: Row): boolean {
 }
 
 export function validTool(row: ToolRow): boolean {
-  return validLimits(row) && (row.Tool === 'Map grounding' || row.Tool === 'Search grounding')
+  return validLimits(row) && toolTypes.some(tool => tool === row.Tool)
 }
 
 function delimitedRows(lines: string[]) {

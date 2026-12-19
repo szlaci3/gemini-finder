@@ -150,3 +150,13 @@ tbody tr:hover { background: #1b2030 }
 .duplicate { color: #ffca80; font-size: 12px }
 .method-filter { font-size: 12px; font-weight: 400 }
 input[type=checkbox] { accent-color: var(--accent) }
+.publication { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 10px 20px; margin-bottom: 12px }
+.publication-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px }
+.publication-line:first-child { margin-top: 0; justify-content: space-between }
+.publication-line nav { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px }
+.publication a { color: var(--accent) }
+.publication strong { color: #edf0fa }
+.publish-form { padding: 0; margin-top: 8px }
+.publish-form label { font-size: 13px }
+.publish-form input { color: inherit; background: #0e111a; border: 1px solid var(--border); border-radius: 4px; padding: 5px 8px; max-width: 100% }
+button:disabled { opacity: .5; cursor: default }

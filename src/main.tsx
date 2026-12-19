@@ -1,7 +1,11 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { columns, isPaidOnly, sortRows, toolColumns, type Sort, type Row, type ToolRow } from './limits.ts'
-import { importTable, restore, saveMetadata } from './storage.ts'
+import {
+  buildCandidateFromSnapshot, DATASET_SOURCE, DATASET_TIERS, discardDraft, importTable, isValidTier,
+  removedIdentities, restore, saveMetadata, snapshotFromDataset, validatePublishedDataset,
+  type DatasetTier, type PublishedDataset, type Snapshot,
+} from './storage.ts'
 import { catalogueName, changeId, duplicateIds, metadataFor, parseMethods, rowKey, toggleVerified, type Metadata } from './metadata.ts'
 import './style.css'
 
@@ -43,10 +47,11 @@ type TableProps = {
   edit: (identity: string, metadata: Partial<Metadata>) => void
   duplicates: Set<string>
   hidden?: boolean
+  busy?: boolean
   emptyMessage?: string
 }
 
-function LimitsTable({ title, columns, rows, children, copy, edit, duplicates, hidden, emptyMessage }: TableProps) {
+function LimitsTable({ title, columns, rows, children, copy, edit, duplicates, hidden, busy, emptyMessage }: TableProps) {
   const [sort, setSort] = useState<Sort<DisplayColumn>>({ column: 'RPD', direction: 'descending' })
 
   function changeSort(column: DisplayColumn) {
@@ -54,7 +59,7 @@ function LimitsTable({ title, columns, rows, children, copy, edit, duplicates, h
     setSort({ column, direction: descending ? 'descending' : 'ascending' })
   }
 
-  return <section className="limits-section" aria-labelledby={title} hidden={hidden}>
+  return <section className="limits-section" aria-labelledby={title} hidden={hidden} inert={busy}>
     <div className="summary">
       <h2 id={title}>{title} <span>{rows.length}</span></h2>
       <div className="legend" title="RPM Requests/min · TPM Tokens/min · RPD Requests/day">
@@ -113,7 +118,16 @@ function LimitsTable({ title, columns, rows, children, copy, edit, duplicates, h
 }
 
 function App() {
-  const [data, setData] = useState(restore)
+  const [published, setPublished] = useState<PublishedDataset | null>(null)
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'failed'>('loading')
+  const [savedDraft, setSavedDraft] = useState(restore)
+  const [reviewingDraft, setReviewingDraft] = useState(false)
+  const [tier, setTier] = useState<DatasetTier | ''>('')
+  const [token, setToken] = useState('')
+  const [publishing, setPublishing] = useState(false)
+  const publicSnapshot = useMemo(() => published?.publishedAt ? snapshotFromDataset(published) : null, [published])
+  const draft = reviewingDraft ? savedDraft : null
+  const data = draft ?? publicSnapshot
   const [input, setInput] = useState('')
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
@@ -133,11 +147,106 @@ function App() {
   const tools = allTools.filter(visible)
   const hasTools = !!data?.tools.length
 
-  function edit(identity: string, metadata: Partial<Metadata>) {
-    if (!data) return
+  async function loadPublication() {
+    setLoadState('loading')
     try {
-      setData(saveMetadata(data, identity, metadata))
-      setStatus('Saved')
+      const response = await fetch('/models.json', { cache: 'no-store', credentials: 'omit' })
+      if (!response.ok) throw new Error()
+      setPublished(validatePublishedDataset(await response.json()))
+      setLoadState('ready')
+    } catch {
+      setLoadState('failed')
+    }
+  }
+
+  useEffect(() => { void loadPublication() }, [])
+
+  function showDraft(next: Snapshot) {
+    setSavedDraft(next)
+    setReviewingDraft(true)
+  }
+
+  function openDraft() {
+    if (!savedDraft) return
+    setReviewingDraft(true)
+    setTier('')
+    setActiveTable('Models')
+    setMethod('')
+    setError('')
+    setStatus('Opened saved local draft.')
+  }
+
+  function returnToPublished() {
+    setReviewingDraft(false)
+    setTier('')
+    setToken('')
+    setActiveTable('Models')
+    setMethod('')
+    setError('')
+    setStatus('Local draft kept in this browser.')
+  }
+
+  function discard() {
+    if (!window.confirm('Delete the saved local draft, including its private notes?')) return
+    try {
+      discardDraft()
+      returnToPublished()
+      setSavedDraft(null)
+      setStatus('Local draft discarded.')
+    } catch {
+      setError('Could not discard the local draft.')
+    }
+  }
+
+  function canReplaceDraft() {
+    return !!draft || !savedDraft || window.confirm(
+      'Replace the saved local draft with a draft based on the displayed data? Open the saved draft first to keep its edits and notes.')
+  }
+
+  async function publish() {
+    if (!draft || !published || loadState !== 'ready' || !isValidTier(tier) || !token.trim() || publishing) return
+    setError('')
+    setStatus('')
+    try {
+      const candidate = buildCandidateFromSnapshot(draft, tier)
+      const removed = removedIdentities(published, candidate)
+      const summary = 'Publish ' + candidate.models.length + ' models and ' + candidate.tools.length +
+        ' tools for ' + tier + ' to the public dataset?'
+      const removal = removed.length ? '\n\nRemove ' + removed.length + ' existing identities:\n' + removed.join('\n') : ''
+      if (!window.confirm(summary + removal)) return
+      setPublishing(true)
+      setToken('')
+      const response = await fetch('/api/publish', {
+        method: 'POST', credentials: 'omit', cache: 'no-store',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ dataset: candidate, expectedPublishedAt: published.publishedAt, confirmRemoval: removed.length > 0 }),
+      })
+      if (response.status === 409) {
+        setLoadState('failed')
+        throw new Error('Publication changed. Refresh the published revision and review the draft before trying again.')
+      }
+      if (!response.ok) throw new Error(response.status === 401 || response.status === 503
+        ? 'Publication authorization failed or is unavailable.' : 'Publication failed. Your local draft is still saved.')
+      setPublished(validatePublishedDataset(await response.json()))
+      setReviewingDraft(false)
+      setTier('')
+      setActiveTable('Models')
+      setMethod('')
+      setStatus('Published successfully. Your local draft and notes are still available.')
+    } catch (reason) {
+      setError((reason as Error).message)
+    } finally {
+      setPublishing(false)
+      setToken('')
+    }
+  }
+
+  function edit(identity: string, metadata: Partial<Metadata>) {
+    if (!data || publishing || !canReplaceDraft()) return
+    try {
+      showDraft(saveMetadata(data, identity, metadata))
+      if (!draft) setTier(published?.tier ?? '')
+      setStatus('Local draft saved')
       setError('')
     } catch (reason) {
       setStatus('')
@@ -148,8 +257,10 @@ function App() {
   function submit() {
     setStatus('')
     try {
-      const next = importTable(input)
-      setData(next)
+      if (!canReplaceDraft()) return
+      const next = importTable(input, data?.metadata ?? {})
+      showDraft(next)
+      if (!draft) setTier('')
       setInput('')
       setError('')
       setImportOpen(false)
@@ -164,7 +275,7 @@ function App() {
   async function copy(id: string) {
     try {
       await navigator.clipboard.writeText(id)
-      setStatus('Copied ' + id)
+      setStatus('Copied identifier')
     } catch {
       setStatus('Copy failed. Select the identifier and copy it manually.')
     }
@@ -180,7 +291,7 @@ function App() {
         Gemini Finder
       </h1>
       <div className="header-actions">
-        <span className="privacy"><Icon name="lock" />Stored in this browser</span>
+        <span className="privacy">{draft ? <><Icon name="lock" />Local draft</> : 'Public dataset'}</span>
         <label className="method-filter">Method <select aria-label="Filter by supported method" value={method} onChange={event => setMethod(event.target.value)}>
           <option value="">All methods</option>
           {method && !methods.includes(method) && <option>{method}</option>}
@@ -191,8 +302,44 @@ function App() {
         </button>
       </div>
     </header>
+    <section className="publication" aria-label="Dataset publication">
+      <div className="publication-line">
+        <p><strong>{draft ? 'Reviewing local draft' : 'Published dataset'}</strong> · {DATASET_SOURCE}
+          {published?.publishedAt ? <> · Published tier {published.tier} · <time dateTime={published.publishedAt}>{new Date(published.publishedAt).toLocaleString()}</time></>
+            : loadState === 'ready' ? ' · No publication yet' : ''}
+        </p>
+        <nav aria-label="Public dataset formats">
+          <a href="/models.json">JSON</a><a href="/models.md">Markdown</a><a href="/models.html">HTML</a><a href="/llms.txt">llms.txt</a>
+        </nav>
+      </div>
+      {loadState === 'loading' && <p>Loading published dataset…</p>}
+      {loadState === 'failed' && <p>Could not load the current publication. Publishing is disabled until refreshed.</p>}
+      <div className="publication-line">
+        <button className="small-button" disabled={loadState === 'loading' || publishing} onClick={() => void loadPublication()}>Refresh publication</button>
+        {!draft && savedDraft && <button className="small-button" disabled={publishing} onClick={openDraft}>Open saved local draft</button>}
+        {draft && <button className="small-button" disabled={publishing} onClick={returnToPublished}>Return to published data</button>}
+        {draft && <button className="small-button" disabled={publishing} onClick={discard}>Discard local draft</button>}
+      </div>
+      {draft && <form className="publish-form" onSubmit={event => { event.preventDefault(); void publish() }}>
+        <p>Review all {draft.rows.length} models and {draft.tools.length} tools before publishing. Comments stay in the local draft.</p>
+        <div className="publication-line">
+          <label>Tier <select aria-label="Tier" required disabled={publishing} value={tier} onChange={event => {
+            const value = event.target.value
+            setTier(isValidTier(value) ? value : '')
+          }}>
+            <option value="">Select tier</option>
+            {DATASET_TIERS.map(value => <option key={value}>{value}</option>)}
+          </select></label>
+          <label>Owner token <input type="password" autoComplete="off" value={token} disabled={publishing}
+            onChange={event => setToken(event.target.value)} required /></label>
+          <button className="import" disabled={publishing || loadState !== 'ready' || !tier || !token.trim()}>
+            {publishing ? 'Publishing…' : 'Publish dataset'}
+          </button>
+        </div>
+      </form>}
+    </section>
     <div className="import-panel">
-      <button className="import-toggle" aria-expanded={importOpen} aria-controls="import-form" onClick={() => setImportOpen(value => !value)}>
+      <button className="import-toggle" disabled={publishing} aria-expanded={importOpen} aria-controls="import-form" onClick={() => setImportOpen(value => !value)}>
         <Icon name="clipboard" />Import rate limits <span aria-hidden="true">{importOpen ? '▾' : '▸'}</span>
       </button>
       <form id="import-form" hidden={!importOpen} onSubmit={event => { event.preventDefault(); submit() }}>
@@ -201,7 +348,7 @@ function App() {
           <textarea id="source" rows={3} spellCheck={false} aria-label="Rate limits to import" aria-describedby="help"
             placeholder="Paste tab-separated text, line-separated cells or Markdown here…"
             value={input} onChange={event => setInput(event.target.value)} />
-          <button className="import" disabled={!input.trim()}>Import table <Icon name="arrow" /></button>
+          <button className="import" disabled={publishing || !input.trim()}>Import table <Icon name="arrow" /></button>
         </div>
       </form>
     </div>
@@ -211,11 +358,11 @@ function App() {
       <button className="small-button" aria-pressed={activeTable === 'Models'} onClick={() => setActiveTable('Models')}>Models</button>
       <button className="small-button" aria-pressed={activeTable === 'Tools'} onClick={() => setActiveTable('Tools')}>Tools</button>
     </nav>}
-    <LimitsTable title="Models" columns={columns} rows={models} copy={copy} edit={edit} duplicates={duplicates} hidden={hasTools && activeTable === 'Tools'}
+    <LimitsTable title="Models" columns={columns} rows={models} copy={copy} edit={edit} duplicates={duplicates} busy={publishing} hidden={hasTools && activeTable === 'Tools'}
       emptyMessage={data ? 'No models with available limits' : undefined}>
       {data && <time dateTime={data.updated}>Updated on {new Date(data.updated).toLocaleString()}</time>}
     </LimitsTable>
-    {hasTools && <LimitsTable title="Tools" columns={toolColumns} rows={tools} copy={copy} edit={edit} duplicates={duplicates} hidden={activeTable !== 'Tools'}
+    {hasTools && <LimitsTable title="Tools" columns={toolColumns} rows={tools} copy={copy} edit={edit} duplicates={duplicates} busy={publishing} hidden={activeTable !== 'Tools'}
       emptyMessage="No tools with available limits">
       {data && <time dateTime={data.updated}>Updated on {new Date(data.updated).toLocaleString()}</time>}
     </LimitsTable>}
