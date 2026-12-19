@@ -24,7 +24,7 @@ function response(body: string | null, status: number, mediaType = 'application/
     status,
     headers: {
       'Content-Type': mediaType + '; charset=utf-8',
-      'Cache-Control': 'no-store',
+      'Cache-Control': 'no-store, no-transform',
       'Netlify-CDN-Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'none'; base-uri 'none'; frame-ancestors 'none'",

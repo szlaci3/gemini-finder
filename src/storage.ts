@@ -269,9 +269,7 @@ export function serializeDatasetHtml(dataset: PublishedDataset): string {
     '<title>Gemini Finder Rate Limits</title></head><body><main><h1>Gemini Finder Rate Limits</h1>',
     '<nav><a href="/">App</a> · <a href="/models.json">JSON</a> · <a href="/models.md">Markdown</a> · <a href="/llms.txt">Agent index</a></nav>',
     '<dl>', ...details(dataset).map(([label, value]) => '<dt>' + label + '</dt><dd>' + escapeHtml(value) + '</dd>'),
-    // Omit optional body/html end tags to prevent Netlify's preview drawer
-    // from injecting its script and platform identifiers into the public HTML.
-    '</dl><p>' + escapeHtml(semantics) + '</p>', ...htmlTables, '</main>', '',
+    '</dl><p>' + escapeHtml(semantics) + '</p>', ...htmlTables, '</main></body></html>', '',
   ].join('\n')
 }
 
