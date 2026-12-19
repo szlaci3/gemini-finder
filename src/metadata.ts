@@ -1,5 +1,5 @@
 import catalogue from './model-methods.json' with { type: 'json' }
-import { modelDefaults } from './model-defaults.ts'
+import { modelDefaults, toolDefaults } from './model-defaults.ts'
 import type { Row, ToolRow } from './limits.ts'
 
 export type Metadata = {
@@ -10,7 +10,9 @@ export type Metadata = {
   comment: string
 }
 export type MetadataMap = Record<string, Partial<Metadata>>
-export function rowKey(row: Pick<Row, 'Model' | 'Category'> | Pick<ToolRow, 'Model' | 'Tool'>) {
+type Identity = Pick<Row, 'Model' | 'Category'> | Pick<ToolRow, 'Model' | 'Tool'>
+
+export function rowKey(row: Identity) {
   return JSON.stringify('Tool' in row ? ['tool', row.Model, row.Tool] : ['model', row.Model, row.Category])
 }
 
@@ -31,16 +33,17 @@ export function lookupMethods(id: string | null): string[] | null {
 }
 
 export function metadataFor(key: string, saved: MetadataMap): Metadata {
-  const initial = defaults.get(key)
+  const [kind, , label] = JSON.parse(key) as [string, string, string]
+  const initial = kind === 'tool' ? toolDefaults.get(label) : defaults.get(key)
   const { id = initial?.id ?? null, ...override } = saved[key] ?? {}
-  return { id, verified: false, verifiedAt: null, supportedGenerationMethods: lookupMethods(id),
+  return { id, verified: false, verifiedAt: null, supportedGenerationMethods: kind === 'tool' ? null : lookupMethods(id),
     comment: initial?.comment ?? '', ...override }
 }
 
-export function changeId(metadata: Metadata, value: string | null): Partial<Metadata> {
+export function changeId(metadata: Metadata, value: string | null, tool: string | null): Partial<Metadata> {
   const id = normalizeId(value)
   if (id === metadata.id) return { id }
-  return { id, verified: false, verifiedAt: null, supportedGenerationMethods: lookupMethods(id) }
+  return { id, verified: false, verifiedAt: null, supportedGenerationMethods: tool === null ? lookupMethods(id) : null }
 }
 
 export function toggleVerified(metadata: Metadata, confirmed: boolean, now = new Date()): Partial<Metadata> {
@@ -54,14 +57,16 @@ export function parseMethods(value: string): string[] | null {
   return methods.length ? [...new Set(methods)] : null
 }
 
-export function duplicateIds(metadata: Metadata[]) {
-  const seen = new Set<string>()
+export function duplicateIds(rows: { Tool: string | null; metadata: Metadata }[]) {
+  const seen = new Map<string, string | null>()
   const duplicates = new Set<string>()
-  for (const { id } of metadata) {
-    if (id === null) continue
+  for (const { Tool, metadata: { id } } of rows) {
+    if (id === null || !id.trim()) continue
     const name = catalogueName(id)
-    if (seen.has(name)) duplicates.add(name)
-    seen.add(name)
+    // Only repeated documented IDs for the same tool type are expected.
+    const sharedTool = Tool !== null && id === toolDefaults.get(Tool)?.id ? Tool : null
+    if (seen.has(name) && (sharedTool === null || seen.get(name) !== sharedTool)) duplicates.add(name)
+    seen.set(name, sharedTool)
   }
   return duplicates
 }

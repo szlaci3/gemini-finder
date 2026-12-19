@@ -84,7 +84,7 @@ function LimitsTable({ title, columns, rows, children, copy, edit, duplicates, h
             const update = (next: Partial<Metadata>) => edit(identity, next)
             if (column === 'Model ID' || column === 'Tool ID') return <td key={column}>
               <div className="id-cell">
-                <Editable label={column + ' for ' + label} value={value ?? 'null'} onSave={id => update(changeId(metadata, id))} />
+                <Editable label={column + ' for ' + label} value={value ?? 'null'} onSave={id => update(changeId(metadata, id, row.Tool))} />
                 <button className="copy" disabled={value === null} aria-label={'Copy ' + column + ' for ' + label} onClick={() => value !== null && copy(value)}><Icon name="copy" /></button>
               </div>
               {value !== null && duplicates.has(catalogueName(value)) && <span className="duplicate">Duplicate ID</span>}
@@ -125,7 +125,7 @@ function App() {
   const allModels = (data?.rows ?? []).map(row => displayRow(row, metadataFor(rowKey(row), data!.metadata)))
   const allTools = (data?.tools ?? []).map(row => displayRow(row, metadataFor(rowKey(row), data!.metadata)))
   const allRows = [...allModels, ...allTools]
-  const duplicates = duplicateIds(allRows.map(row => row.metadata))
+  const duplicates = duplicateIds(allRows)
   const methods = [...new Set(allRows.flatMap(row => row.metadata.supportedGenerationMethods ?? []))].sort()
   const visible = (row: DisplayRow) => (showPaidOnly || !isPaidOnly(row)) &&
     (!method || !!row.metadata.supportedGenerationMethods?.includes(method))
