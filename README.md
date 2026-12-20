@@ -1,5 +1,69 @@
 # Gemini Finder
 
+## Project description
+**_The human szlaci3 formulated this._**
+
+Once this web app was complete, I visited aistudio, went to the usage table page, and did : select all and copy. Pasted into gemini-finder. 
+
+An agent guess-identified all model id's in the past. These are built-in and added to the table. 
+
+Once I know a model id is correct, I click verified and then republish. 
+
+I exposed 4 endpoints that even agents can read:
+
+| Endpoint | Purpose |
+|---|---|
+| [models.json](https://gemini-finder.netlify.app/models.json) | Structured, machine-readable data for programmatic consumption. |
+| [models.md](https://gemini-finder.netlify.app/models.md) | Compact, token-efficient Markdown table optimized for LLM consumption. |
+| [models.html](https://gemini-finder.netlify.app/models.html) | Semantic HTML table accessible without JavaScript execution. |
+| [llms.txt](https://gemini-finder.netlify.app/llms.txt) | Lightweight discovery file directing AI agents to the available data resources. |
+
+
+## Project description - Rewritten by ChatGPT
+
+[GeminiFinder](https://gemini-finder.netlify.app/) is a lightweight web application I built to help developers and AI agents discover and compare Google AI models available on the free tier, including their API rate limits and model IDs.
+
+### How it works
+
+Once the application was complete, I visited the [Google AI Studio Rate Limits page](https://aistudio.google.com/rate-limit), selected the entire page (Ctrl+A), copied its contents (Ctrl+C), and pasted them directly into GeminiFinder.
+
+The application automatically parses the raw clipboard content, extracts the relevant information, and presents it in a sortable table containing model names, categories and rate limits:
+
+- **RPM** — Requests per minute
+- **TPM** — Tokens per minute
+- **RPD** — Requests per day
+
+### Model ID identification and verification
+
+Since Google AI Studio displays human-readable model names rather than necessarily providing their corresponding API identifiers, I previously tasked an AI agent with identifying the most likely model IDs.
+
+These mappings are built into the application and automatically enrich the imported dataset.
+
+Because AI-inferred identifiers are not guaranteed to be accurate, I introduced a manual verification mechanism. Whenever I confirm that a model ID is correct, I mark it as **Verified** and republish the dataset.
+
+This allows the reliability of the dataset to improve progressively over time.
+
+### AI-agent accessibility
+
+The published dataset is stored centrally and is publicly accessible without authentication. Only authorized users can publish updates.
+
+To make the information accessible not only to humans but also to AI agents, LLMs and automated tools, I exposed four dedicated endpoints:
+
+| Endpoint | Purpose |
+|---|---|
+| [models.json](https://gemini-finder.netlify.app/models.json) | Structured, machine-readable data for programmatic consumption. |
+| [models.md](https://gemini-finder.netlify.app/models.md) | Compact, token-efficient Markdown table optimized for LLM consumption. |
+| [models.html](https://gemini-finder.netlify.app/models.html) | Semantic HTML table accessible without JavaScript execution. |
+| [llms.txt](https://gemini-finder.netlify.app/llms.txt) | Lightweight discovery file directing AI agents to the available data resources. |
+
+### Why I built it
+
+My goal was to create a single, easily maintainable source of information that both humans and AI agents can consult when selecting Google AI models for development projects.
+
+Instead of relying on potentially outdated model knowledge embedded in an LLM, coding agents can consult the latest published dataset, compare free-tier quotas, distinguish verified identifiers from inferred ones, and make better-informed model selection decisions.
+
+
+## Use
 Gemini Finder compares Google AI Studio rate limits for one owner-selected billing tier. The interactive site starts from the published dataset on Netlify. Visitors can filter and sort models and tools, copy identifiers, and independently prepare a local draft.
 
 ## Public dataset for agents
