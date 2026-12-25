@@ -24,6 +24,10 @@ export function normalizeId(value: string | null | undefined) {
   return !trimmed || trimmed.toLowerCase() === 'null' ? null : trimmed
 }
 
+export function stripModelsPrefix(id: string) {
+  return id.startsWith('models/') ? id.slice('models/'.length) : id
+}
+
 export function catalogueName(id: string) {
   return id.startsWith('models/') ? id : 'models/' + id
 }

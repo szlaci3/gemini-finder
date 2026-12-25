@@ -1,5 +1,5 @@
 import { exactLimitValue, parseLimits, toolTypes, validRow, validTool, type Row, type ToolRow } from './limits.ts'
-import { metadataFor, normalizeId, rowKey, type Metadata, type MetadataMap } from './metadata.ts'
+import { metadataFor, normalizeId, rowKey, stripModelsPrefix, type Metadata, type MetadataMap } from './metadata.ts'
 
 const key = 'gemini-finder.limits'
 export type Snapshot = ReturnType<typeof parseLimits> & { updated: string; metadata: MetadataMap }
@@ -31,6 +31,8 @@ type Dataset = {
 }
 export type DatasetCandidate = Dataset & { tier: DatasetTier }
 export type PublishedDataset = Dataset & { tier: DatasetTier | null; publishedAt: string | null }
+export type PublicModelRecord = ModelRecord & { apiVerified?: boolean; apiMatchedId?: string | null }
+export type PublicDataset = Omit<PublishedDataset, 'models'> & { models: PublicModelRecord[] }
 export type PublishRequest = {
   dataset: DatasetCandidate
   expectedPublishedAt: string | null
@@ -148,6 +150,48 @@ export function validatePublishedDataset(input: unknown): PublishedDataset {
   return { ...dataset, publishedAt, tier }
 }
 
+export function validatePublicDataset(input: unknown): PublicDataset {
+  requireValid(input !== null && typeof input === 'object' && !Array.isArray(input), 'Published dataset must be an object.')
+  const record = input as Record<string, unknown>
+  if (!Array.isArray(record.models)) return validatePublishedDataset(input)
+
+  const apiFields: ({ apiVerified: boolean; apiMatchedId: string | null } | null)[] = []
+  const strippedModels = record.models.map((item: unknown) => {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+      apiFields.push(null)
+      return item
+    }
+    const model = item as Record<string, unknown>
+    const hasVerified = Object.hasOwn(model, 'apiVerified')
+    const hasMatched = Object.hasOwn(model, 'apiMatchedId')
+    if (!hasVerified && !hasMatched) {
+      apiFields.push(null)
+      return model
+    }
+    requireValid(hasVerified && hasMatched, 'API verification fields must appear together.')
+    requireValid(typeof model.apiVerified === 'boolean', 'apiVerified must be a boolean.')
+    const matchedId = model.apiMatchedId === null ? null : safeText(model.apiMatchedId, 160, 'API matched ID')
+    requireValid(matchedId === null || (/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(matchedId) && matchedId.toLowerCase() !== 'null'),
+      'API matched ID must be a model identifier or null.')
+    if (model.apiVerified) {
+      requireValid(matchedId !== null && typeof model.id === 'string' && stripModelsPrefix(model.id) === matchedId,
+        'apiVerified requires apiMatchedId to match the normalized model ID.')
+    }
+    apiFields.push({ apiVerified: model.apiVerified, apiMatchedId: matchedId })
+    const { apiVerified: _v, apiMatchedId: _m, ...base } = model
+    return base
+  })
+
+  const base = validatePublishedDataset({ ...record, models: strippedModels })
+  return {
+    ...base,
+    models: base.models.map((model, index) => {
+      const api = apiFields[index]
+      return api ? { ...model, ...api } : model
+    }),
+  }
+}
+
 export function validatePublishRequest(input: unknown): PublishRequest {
   const { dataset, expectedPublishedAt, confirmRemoval } = object(input,
     ['dataset', 'expectedPublishedAt', 'confirmRemoval'], 'Publish request')
@@ -193,7 +237,7 @@ export function buildCandidateFromSnapshot(snapshot: Snapshot, tier: DatasetTier
   })
 }
 
-export function snapshotFromDataset(dataset: PublishedDataset): Snapshot {
+export function snapshotFromDataset(dataset: PublicDataset): Snapshot {
   const metadata: MetadataMap = {}
   function convert(record: ModelRecord | ToolRecord) {
     metadata[identity(record)] = {
@@ -218,36 +262,45 @@ export function escapeMarkdownCell(value: string): string {
   return escapeHtml(value).replace(/[\\|\x60*_[\]()!~]/g, '\\$&')
 }
 
-function cells(record: ModelRecord | ToolRecord): string[] {
+function hasApiVerification(dataset: PublicDataset) {
+  return dataset.models.some(model => model.apiVerified !== undefined || model.apiMatchedId !== undefined)
+}
+function cells(record: PublicModelRecord | ToolRecord, includeApi = false): string[] {
+  const apiCols = includeApi && 'category' in record
+    ? [record.apiVerified === undefined ? '-' : record.apiVerified ? 'Yes' : 'No', record.apiMatchedId ?? 'null']
+    : []
   return [
     record.name, 'category' in record ? record.category : record.tool,
     record.id ?? 'null', record.verified ? 'Yes' : 'No', record.verifiedAt ?? '-',
+    ...apiCols,
     record.supportedMethods?.join(', ') ?? '-', ...[record.rpm, record.tpm, record.rpd].map(formatRateLimit),
   ]
 }
-function headings(label: string) {
-  return ['Model', label, 'ID', 'Verified', 'Verified At', 'Supported Methods', 'RPM', 'TPM', 'RPD']
+function headings(label: string, includeApi = false) {
+  const apiCols = includeApi ? ['API Verified', 'API Matched ID'] : []
+  return ['Model', label, 'ID', 'Verified', 'Verified At', ...apiCols, 'Supported Methods', 'RPM', 'TPM', 'RPD']
 }
-function tables(dataset: PublishedDataset) {
+function tables(dataset: PublicDataset) {
+  const includeApi = hasApiVerification(dataset)
   return [
-    { title: 'Models', headers: headings('Category'), rows: dataset.models.map(cells) },
-    { title: 'Tools', headers: headings('Tool'), rows: dataset.tools.map(cells) },
+    { title: 'Models', headers: headings('Category', includeApi), rows: dataset.models.map(model => cells(model, includeApi)) },
+    { title: 'Tools', headers: headings('Tool'), rows: dataset.tools.map(tool => cells(tool)) },
   ]
 }
-function details(dataset: PublishedDataset) {
+function details(dataset: PublicDataset) {
   return [
     ['Source', dataset.source], ['Schema version', String(dataset.schemaVersion)],
     ['Published at', dataset.publishedAt ?? 'null (unpublished)'], ['Tier', dataset.tier ?? 'null'],
   ]
 }
-const semantics = 'Rates are nonnegative integers (including zero), null / - for unknown, or "unlimited" / Unlimited for no cap. Missing IDs are null.'
+const semantics = 'Rates are nonnegative integers (including zero), null / - for unknown, or "unlimited" / Unlimited for no cap. Missing IDs are null. Human verification (verified/verifiedAt) is authoritative; when present, apiVerified and apiMatchedId report independent Gemini API catalog checks (a differing apiMatchedId with apiVerified: false does not verify a wrong ID).'
 const links = '[JSON](/models.json) · [Markdown](/models.md) · [HTML](/models.html) · [Agent index](/llms.txt)'
 
-export function serializeDatasetJson(dataset: PublishedDataset): string {
+export function serializeDatasetJson(dataset: PublicDataset): string {
   return JSON.stringify(dataset, null, 2) + '\n'
 }
 
-export function serializeDatasetMarkdown(dataset: PublishedDataset): string {
+export function serializeDatasetMarkdown(dataset: PublicDataset): string {
   const line = (values: string[]) => '| ' + values.map(escapeMarkdownCell).join(' | ') + ' |'
   return [
     '# Gemini Finder Rate Limits', '', ...details(dataset).map(([label, value]) => '- ' + label + ': ' + value),
@@ -258,7 +311,7 @@ export function serializeDatasetMarkdown(dataset: PublishedDataset): string {
   ].join('\n')
 }
 
-export function serializeDatasetHtml(dataset: PublishedDataset): string {
+export function serializeDatasetHtml(dataset: PublicDataset): string {
   const htmlTables = tables(dataset).map(({ title, headers, rows }) =>
     '<h2>' + title + ' (' + rows.length + ')</h2><table><thead><tr>' +
     headers.map(header => '<th scope="col">' + header + '</th>').join('') + '</tr></thead><tbody>' +
@@ -273,10 +326,11 @@ export function serializeDatasetHtml(dataset: PublishedDataset): string {
   ].join('\n')
 }
 
-export function serializeLlmsTxt(dataset: PublishedDataset): string {
+export function serializeLlmsTxt(dataset: PublicDataset): string {
   return '# Gemini Finder — agent index\n\n' +
     'Read /models.json for the canonical schema-versioned dataset. All public endpoints accept GET and HEAD without credentials, cookies or JavaScript.\n\n' +
     'The tier is free, tier-1, tier-2 or tier-3. Null publication time and tier indicate that no dataset has been published.\n\n' +
+    'Human verification (`verified` / `verifiedAt`) is authoritative and independent of automatic Gemini API catalog checks (`apiVerified` / `apiMatchedId`). When `apiVerified` is false and `apiMatchedId` is present, the stored `id` does not match the catalog (only a unique exact display name suggestion was found); never treat a suggestion as verifying a differing ID.\n\n' +
     serializeDatasetMarkdown(dataset)
 }
 

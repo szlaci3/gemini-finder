@@ -160,3 +160,8 @@ input[type=checkbox] { accent-color: var(--accent) }
 .publish-form label { font-size: 13px }
 .publish-form input { color: inherit; background: #0e111a; border: 1px solid var(--border); border-radius: 4px; padding: 5px 8px; max-width: 100% }
 button:disabled { opacity: .5; cursor: default }
+.api-status { font-size: 12px; padding: 2px 7px; border-radius: 6px; display: inline-flex; align-items: center; gap: 5px }
+.api-verified { color: #88dec7; background: #16302b }
+.api-suggestion { color: #ffca80; background: #332714 }
+.api-unmatched { color: var(--muted); background: #202534 }
+.api-status code { font-family: Consolas, monospace; font-size: 11px }

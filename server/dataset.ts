@@ -2,8 +2,9 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import {
   emptyPublishedDataset, removedIdentities, serializeDatasetHtml, serializeDatasetJson,
   serializeDatasetMarkdown, serializeLlmsTxt, validatePublishedDataset, validatePublishRequest,
-  type PublishedDataset,
+  type PublicDataset, type PublishedDataset,
 } from '../src/storage.ts'
+import { enrichDatasetWithCatalog, type CatalogIndex } from './catalog.ts'
 
 export interface DatasetStore {
   read(): Promise<{ data: unknown; etag: string } | null>
@@ -70,7 +71,16 @@ export async function handleDatasetRequest(
   request: Request,
   storeFor: () => DatasetStore,
   secret: string | undefined,
+  getCatalog?: () => Promise<CatalogIndex | null>,
 ): Promise<Response> {
+  async function enrich(dataset: PublishedDataset): Promise<PublicDataset> {
+    if (!getCatalog || dataset.models.length === 0) return dataset
+    try {
+      return enrichDatasetWithCatalog(dataset, await getCatalog())
+    } catch {
+      return dataset
+    }
+  }
   const path = new URL(request.url).pathname
   const format = Object.hasOwn(formats, path) ? formats[path as keyof typeof formats] : undefined
   try {
@@ -79,7 +89,7 @@ export async function handleDatasetRequest(
       const stored = await storeFor().read()
       const dataset = stored ? validatePublishedDataset(stored.data) : emptyPublishedDataset()
       const [mediaType, serialize] = format
-      return response(request.method === 'HEAD' ? null : serialize(dataset), 200, mediaType)
+      return response(request.method === 'HEAD' ? null : serialize(await enrich(dataset)), 200, mediaType)
     }
     if (path !== '/api/publish') return error(404, 'Not found.')
     if (request.method !== 'POST') return error(405, 'Method not allowed.', { Allow: 'POST' })
@@ -106,7 +116,7 @@ export async function handleDatasetRequest(
     const publishedAt = new Date(Math.max(Date.now(), current.publishedAt ? Date.parse(current.publishedAt) + 1 : 0)).toISOString()
     const dataset: PublishedDataset = { ...publication.dataset, publishedAt }
     if (!await store.write(dataset, previous?.etag ?? null)) return error(409, 'Publication changed.')
-    return response(serializeDatasetJson(dataset), 200)
+    return response(serializeDatasetJson(await enrich(dataset)), 200)
   } catch {
     return response(request.method === 'HEAD' ? null : JSON.stringify({ error: 'Dataset service unavailable.' }), 503)
   }

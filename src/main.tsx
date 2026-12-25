@@ -3,8 +3,8 @@ import { createRoot } from 'react-dom/client'
 import { columns, isPaidOnly, matchSearch, sortRows, toolColumns, type Sort, type Row, type ToolRow } from './limits.ts'
 import {
   buildCandidateFromSnapshot, DATASET_SOURCE, DATASET_TIERS, discardDraft, importTable, isValidTier,
-  removedIdentities, restore, saveMetadata, snapshotFromDataset, validatePublishedDataset,
-  type DatasetTier, type PublishedDataset, type Snapshot,
+  removedIdentities, restore, saveMetadata, snapshotFromDataset, validatePublicDataset,
+  type DatasetTier, type PublicDataset, type Snapshot,
 } from './storage.ts'
 import { catalogueName, changeId, duplicateIds, metadataFor, parseMethods, rowKey, toggleVerified, type Metadata } from './metadata.ts'
 import './style.css'
@@ -21,12 +21,20 @@ function Icon({ name }: { name: keyof typeof icons }) {
   return <svg aria-hidden="true" viewBox="0 0 24 24"><path d={icons[name]} /></svg>
 }
 
-type DisplayColumn = typeof columns[number] | typeof toolColumns[number]
-function displayRow(row: Row | ToolRow, metadata: Metadata) {
+type ApiStatus = { apiVerified: boolean; apiMatchedId: string | null }
+type DisplayColumn = typeof columns[number] | typeof toolColumns[number] | 'API Status'
+const apiColumns = columns.flatMap<DisplayColumn>(column => column === 'Verified' ? [column, 'API Status'] : [column])
+function formatApiStatus(api?: ApiStatus): string {
+  if (!api) return '-'
+  if (api.apiVerified) return 'API verified' + (api.apiMatchedId ? ' (' + api.apiMatchedId + ')' : '')
+  return api.apiMatchedId ? 'Mismatch · suggested ' + api.apiMatchedId : 'Unmatched'
+}
+function displayRow(row: Row | ToolRow, metadata: Metadata, apiStatus?: ApiStatus) {
   return { ...row, Category: 'Category' in row ? row.Category : null, Tool: 'Tool' in row ? row.Tool : null,
     'Model ID': metadata.id, 'Tool ID': metadata.id, Verified: metadata.verified ? 'Yes' : 'No',
+    'API Status': formatApiStatus(apiStatus),
     'Supported Methods': metadata.supportedGenerationMethods?.join(', ') ?? null, Comment: metadata.comment,
-    identity: rowKey(row), metadata }
+    identity: rowKey(row), metadata, apiStatus }
 }
 type DisplayRow = ReturnType<typeof displayRow>
 
@@ -73,7 +81,7 @@ function LimitsTable({ title, columns, rows, children, copy, edit, duplicates, h
           const active = sort.column === column
             return <th key={column} scope="col" className={['RPM', 'TPM', 'RPD'].includes(column) ? 'numeric' : undefined} aria-sort={active ? sort.direction : undefined}>
             <button onClick={() => changeSort(column)}>
-              {column}<span aria-hidden="true">{active ? sort.direction === 'descending' ? '↓' : '↑' : '↕'}</span>
+              {column === 'Verified' ? 'Human Verified' : column}<span aria-hidden="true">{active ? sort.direction === 'descending' ? '↓' : '↑' : '↕'}</span>
             </button>
           </th>
         })}</tr></thead>
@@ -95,11 +103,21 @@ function LimitsTable({ title, columns, rows, children, copy, edit, duplicates, h
               {value !== null && duplicates.has(catalogueName(value)) && <span className="duplicate">Duplicate ID</span>}
             </td>
             if (column === 'Verified') return <td key={column}>
-              <input type="checkbox" aria-label={'Verified for ' + label} title={metadata.verifiedAt ?? 'Never verified'}
+              <input type="checkbox" aria-label={'Human verified for ' + label} title={metadata.verifiedAt ?? 'Never verified'}
                 checked={metadata.verified} disabled={metadata.id === null} onChange={() => {
                   if (window.confirm('Are you sure?')) update(toggleVerified(metadata, true))
                 }} />
             </td>
+            if (column === 'API Status') {
+              const api = row.apiStatus
+              const state = !api ? 'api-unmatched' : api.apiVerified ? 'api-verified' : api.apiMatchedId ? 'api-suggestion' : 'api-unmatched'
+              return <td key={column}>
+                <span className={'api-status ' + state}>
+                  {!api ? '-' : api.apiVerified ? <>API verified{api.apiMatchedId && <code>{api.apiMatchedId}</code>}</>
+                    : api.apiMatchedId ? <>Mismatch · suggested <code>{api.apiMatchedId}</code></> : 'Unmatched'}
+                </span>
+              </td>
+            }
             if (column === 'Supported Methods' || column === 'Comment') return <td key={column}>
               <Editable label={column + ' for ' + label} value={value ?? 'null'} onSave={text => update(column === 'Comment'
                 ? { comment: text } : { supportedGenerationMethods: parseMethods(text) })} />
@@ -118,7 +136,7 @@ function LimitsTable({ title, columns, rows, children, copy, edit, duplicates, h
 }
 
 function App() {
-  const [published, setPublished] = useState<PublishedDataset | null>(null)
+  const [published, setPublished] = useState<PublicDataset | null>(null)
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [savedDraft, setSavedDraft] = useState(restore)
   const [reviewingDraft, setReviewingDraft] = useState(false)
@@ -137,7 +155,24 @@ function App() {
 
   const [method, setMethod] = useState('')
   const [search, setSearch] = useState('')
-  const allModels = (data?.rows ?? []).map(row => displayRow(row, metadataFor(rowKey(row), data!.metadata)))
+  const apiStatusByKey = useMemo(() => {
+    const map = new Map<string, ApiStatus>()
+    if (draft || !published) return map
+    for (const model of published.models) {
+      if (model.apiVerified !== undefined || model.apiMatchedId !== undefined) {
+        map.set(rowKey({ Model: model.name, Category: model.category }), {
+          apiVerified: model.apiVerified ?? false,
+          apiMatchedId: model.apiMatchedId ?? null,
+        })
+      }
+    }
+    return map
+  }, [draft, published])
+  const showApiColumn = !draft && apiStatusByKey.size > 0
+  const allModels = (data?.rows ?? []).map(row => {
+    const key = rowKey(row)
+    return displayRow(row, metadataFor(key, data!.metadata), apiStatusByKey.get(key))
+  })
   const allTools = (data?.tools ?? []).map(row => displayRow(row, metadataFor(rowKey(row), data!.metadata)))
   const allRows = [...allModels, ...allTools]
   const duplicates = duplicateIds(allRows)
@@ -153,7 +188,7 @@ function App() {
     try {
       const response = await fetch('/models.json', { cache: 'no-store', credentials: 'omit' })
       if (!response.ok) throw new Error()
-      setPublished(validatePublishedDataset(await response.json()))
+      setPublished(validatePublicDataset(await response.json()))
       setLoadState('ready')
     } catch {
       setLoadState('failed')
@@ -230,7 +265,7 @@ function App() {
       }
       if (!response.ok) throw new Error(response.status === 401 || response.status === 503
         ? 'Publication authorization failed or is unavailable.' : 'Publication failed. Your local draft is still saved.')
-      setPublished(validatePublishedDataset(await response.json()))
+      setPublished(validatePublicDataset(await response.json()))
       setReviewingDraft(false)
       setTier('')
       setActiveTable('Models')
@@ -366,7 +401,7 @@ function App() {
       <button className="small-button" aria-pressed={activeTable === 'Models'} onClick={() => setActiveTable('Models')}>Models</button>
       <button className="small-button" aria-pressed={activeTable === 'Tools'} onClick={() => setActiveTable('Tools')}>Tools</button>
     </nav>}
-    <LimitsTable title="Models" columns={columns} rows={models} copy={copy} edit={edit} duplicates={duplicates} busy={publishing} hidden={hasTools && activeTable === 'Tools'}
+    <LimitsTable title="Models" columns={showApiColumn ? apiColumns : columns} rows={models} copy={copy} edit={edit} duplicates={duplicates} busy={publishing} hidden={hasTools && activeTable === 'Tools'}
       emptyMessage={data ? 'No models with available limits' : undefined}>
       {data && <time dateTime={data.updated}>Updated on {new Date(data.updated).toLocaleString()}</time>}
     </LimitsTable>

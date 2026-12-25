@@ -1,4 +1,5 @@
 import { getDeployStore, getStore } from '@netlify/blobs'
+import { createCatalogClient } from '../../server/catalog.ts'
 import { handleDatasetRequest, type DatasetStore } from '../../server/dataset.ts'
 
 const storeName = 'gemini-finder-public'
@@ -25,8 +26,10 @@ function datasetStore(context: DeployContext): DatasetStore {
   }
 }
 
+const getCatalog = createCatalogClient({ getApiKey: () => process.env.GEMINIFINDER_API_KEY })
+
 export default (request: Request, context: DeployContext) =>
-  handleDatasetRequest(request, () => datasetStore(context), process.env.GEMINIFINDER_PUBLISH_TOKEN)
+  handleDatasetRequest(request, () => datasetStore(context), process.env.GEMINIFINDER_PUBLISH_TOKEN, getCatalog)
 
 export const config = {
   path: ['/models.json', '/models.md', '/models.html', '/llms.txt', '/api/publish'],
