@@ -4,9 +4,9 @@ import { columns, isPaidOnly, matchSearch, sortRows, toolColumns, type Sort, typ
 import {
   buildCandidateFromSnapshot, DATASET_SOURCE, DATASET_TIERS, discardDraft, importTable, isValidTier,
   removedIdentities, restore, saveMetadata, snapshotFromDataset, validatePublicDataset,
-  type DatasetTier, type PublicDataset, type Snapshot,
+  type ApiMatchBasis, type DatasetTier, type PublicDataset, type Snapshot,
 } from './storage.ts'
-import { catalogueName, changeId, duplicateIds, metadataFor, parseMethods, rowKey, toggleVerified, type Metadata } from './metadata.ts'
+import { catalogueName, changeId, duplicateIds, metadataFor, parseMethods, rowKey, stripModelsPrefix, toggleVerified, type Metadata } from './metadata.ts'
 import './style.css'
 
 const icons = {
@@ -21,18 +21,25 @@ function Icon({ name }: { name: keyof typeof icons }) {
   return <svg aria-hidden="true" viewBox="0 0 24 24"><path d={icons[name]} /></svg>
 }
 
-type ApiStatus = { apiVerified: boolean; apiMatchedId: string | null }
+type ApiStatus = { apiVerified: boolean; apiMatchedId: string | null; apiMatchBasis: ApiMatchBasis }
 type DisplayColumn = typeof columns[number] | typeof toolColumns[number] | 'API Status'
 const apiColumns = columns.flatMap<DisplayColumn>(column => column === 'Verified' ? [column, 'API Status'] : [column])
-function formatApiStatus(api?: ApiStatus): string {
+function formatApiStatus(api?: ApiStatus, ownerId: string | null = null): string {
   if (!api) return '-'
-  if (api.apiVerified) return 'API verified' + (api.apiMatchedId ? ' (' + api.apiMatchedId + ')' : '')
-  return api.apiMatchedId ? 'Mismatch · suggested ' + api.apiMatchedId : 'Unmatched'
+  if (api.apiVerified && api.apiMatchBasis === 'id') {
+    return 'API verified (ID)' + (api.apiMatchedId ? ' · ' + api.apiMatchedId : '')
+  }
+  if (api.apiVerified && api.apiMatchBasis === 'displayName') {
+    const ownerDiffers = ownerId !== null && stripModelsPrefix(ownerId) !== api.apiMatchedId
+    const label = ownerDiffers ? 'API verified (display name, owner ID differs)' : 'API verified (display name)'
+    return label + (api.apiMatchedId ? ' · ' + api.apiMatchedId : '')
+  }
+  return 'Unmatched'
 }
 function displayRow(row: Row | ToolRow, metadata: Metadata, apiStatus?: ApiStatus) {
   return { ...row, Category: 'Category' in row ? row.Category : null, Tool: 'Tool' in row ? row.Tool : null,
     'Model ID': metadata.id, 'Tool ID': metadata.id, Verified: metadata.verified ? 'Yes' : 'No',
-    'API Status': formatApiStatus(apiStatus),
+    'API Status': formatApiStatus(apiStatus, metadata.id),
     'Supported Methods': metadata.supportedGenerationMethods?.join(', ') ?? null, Comment: metadata.comment,
     identity: rowKey(row), metadata, apiStatus }
 }
@@ -110,11 +117,20 @@ function LimitsTable({ title, columns, rows, children, copy, edit, duplicates, h
             </td>
             if (column === 'API Status') {
               const api = row.apiStatus
-              const state = !api ? 'api-unmatched' : api.apiVerified ? 'api-verified' : api.apiMatchedId ? 'api-suggestion' : 'api-unmatched'
+              const ownerDiffers = !!api?.apiVerified && api.apiMatchBasis === 'displayName' &&
+                row.metadata.id !== null && stripModelsPrefix(row.metadata.id) !== api.apiMatchedId
+              const state = !api ? 'api-unmatched'
+                : api.apiVerified && api.apiMatchBasis === 'id' ? 'api-verified'
+                : api.apiVerified && api.apiMatchBasis === 'displayName' ? 'api-suggestion'
+                : 'api-unmatched'
               return <td key={column}>
                 <span className={'api-status ' + state}>
-                  {!api ? '-' : api.apiVerified ? <>API verified{api.apiMatchedId && <code>{api.apiMatchedId}</code>}</>
-                    : api.apiMatchedId ? <>Mismatch · suggested <code>{api.apiMatchedId}</code></> : 'Unmatched'}
+                  {!api ? '-'
+                    : api.apiVerified && api.apiMatchBasis === 'id'
+                      ? <>API verified (ID){api.apiMatchedId && <> <code>{api.apiMatchedId}</code></>}</>
+                    : api.apiVerified && api.apiMatchBasis === 'displayName'
+                      ? <>API verified (display name{ownerDiffers ? ', owner ID differs' : ''}){api.apiMatchedId && <> <code>{api.apiMatchedId}</code></>}</>
+                    : 'Unmatched'}
                 </span>
               </td>
             }
@@ -159,10 +175,11 @@ function App() {
     const map = new Map<string, ApiStatus>()
     if (draft || !published) return map
     for (const model of published.models) {
-      if (model.apiVerified !== undefined || model.apiMatchedId !== undefined) {
+      if (model.apiVerified !== undefined || model.apiMatchedId !== undefined || model.apiMatchBasis !== undefined) {
         map.set(rowKey({ Model: model.name, Category: model.category }), {
           apiVerified: model.apiVerified ?? false,
           apiMatchedId: model.apiMatchedId ?? null,
+          apiMatchBasis: model.apiMatchBasis ?? null,
         })
       }
     }

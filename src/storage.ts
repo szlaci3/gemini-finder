@@ -31,7 +31,12 @@ type Dataset = {
 }
 export type DatasetCandidate = Dataset & { tier: DatasetTier }
 export type PublishedDataset = Dataset & { tier: DatasetTier | null; publishedAt: string | null }
-export type PublicModelRecord = ModelRecord & { apiVerified?: boolean; apiMatchedId?: string | null }
+export type ApiMatchBasis = 'id' | 'displayName' | null
+export type PublicModelRecord = ModelRecord & {
+  apiVerified?: boolean
+  apiMatchedId?: string | null
+  apiMatchBasis?: ApiMatchBasis
+}
 export type PublicDataset = Omit<PublishedDataset, 'models'> & { models: PublicModelRecord[] }
 export type PublishRequest = {
   dataset: DatasetCandidate
@@ -155,7 +160,7 @@ export function validatePublicDataset(input: unknown): PublicDataset {
   const record = input as Record<string, unknown>
   if (!Array.isArray(record.models)) return validatePublishedDataset(input)
 
-  const apiFields: ({ apiVerified: boolean; apiMatchedId: string | null } | null)[] = []
+  const apiFields: ({ apiVerified: boolean; apiMatchedId: string | null; apiMatchBasis: ApiMatchBasis } | null)[] = []
   const strippedModels = record.models.map((item: unknown) => {
     if (item === null || typeof item !== 'object' || Array.isArray(item)) {
       apiFields.push(null)
@@ -164,21 +169,32 @@ export function validatePublicDataset(input: unknown): PublicDataset {
     const model = item as Record<string, unknown>
     const hasVerified = Object.hasOwn(model, 'apiVerified')
     const hasMatched = Object.hasOwn(model, 'apiMatchedId')
-    if (!hasVerified && !hasMatched) {
+    const hasBasis = Object.hasOwn(model, 'apiMatchBasis')
+    if (!hasVerified && !hasMatched && !hasBasis) {
       apiFields.push(null)
       return model
     }
-    requireValid(hasVerified && hasMatched, 'API verification fields must appear together.')
+    requireValid(hasVerified && hasMatched && hasBasis, 'API verification fields must appear together.')
     requireValid(typeof model.apiVerified === 'boolean', 'apiVerified must be a boolean.')
     const matchedId = model.apiMatchedId === null ? null : safeText(model.apiMatchedId, 160, 'API matched ID')
     requireValid(matchedId === null || (/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(matchedId) && matchedId.toLowerCase() !== 'null'),
       'API matched ID must be a model identifier or null.')
+    const matchBasis = model.apiMatchBasis
+    requireValid(matchBasis === 'id' || matchBasis === 'displayName' || matchBasis === null,
+      'apiMatchBasis must be "id", "displayName" or null.')
     if (model.apiVerified) {
-      requireValid(matchedId !== null && typeof model.id === 'string' && stripModelsPrefix(model.id) === matchedId,
-        'apiVerified requires apiMatchedId to match the normalized model ID.')
+      requireValid(matchedId !== null && matchBasis !== null,
+        'apiVerified requires apiMatchedId and apiMatchBasis.')
+      if (matchBasis === 'id') {
+        requireValid(typeof model.id === 'string' && stripModelsPrefix(model.id) === matchedId,
+          'apiVerified with basis "id" requires apiMatchedId to match the normalized model ID.')
+      }
+    } else {
+      requireValid(matchedId === null && matchBasis === null,
+        'Unverified API status requires null apiMatchedId and apiMatchBasis.')
     }
-    apiFields.push({ apiVerified: model.apiVerified, apiMatchedId: matchedId })
-    const { apiVerified: _v, apiMatchedId: _m, ...base } = model
+    apiFields.push({ apiVerified: model.apiVerified, apiMatchedId: matchedId, apiMatchBasis: matchBasis })
+    const { apiVerified: _v, apiMatchedId: _m, apiMatchBasis: _b, ...base } = model
     return base
   })
 
@@ -263,11 +279,16 @@ export function escapeMarkdownCell(value: string): string {
 }
 
 function hasApiVerification(dataset: PublicDataset) {
-  return dataset.models.some(model => model.apiVerified !== undefined || model.apiMatchedId !== undefined)
+  return dataset.models.some(model =>
+    model.apiVerified !== undefined || model.apiMatchedId !== undefined || model.apiMatchBasis !== undefined)
 }
 function cells(record: PublicModelRecord | ToolRecord, includeApi = false): string[] {
   const apiCols = includeApi && 'category' in record
-    ? [record.apiVerified === undefined ? '-' : record.apiVerified ? 'Yes' : 'No', record.apiMatchedId ?? 'null']
+    ? [
+        record.apiVerified === undefined ? '-' : record.apiVerified ? 'Yes' : 'No',
+        record.apiMatchedId ?? 'null',
+        record.apiMatchBasis ?? 'null',
+      ]
     : []
   return [
     record.name, 'category' in record ? record.category : record.tool,
@@ -277,7 +298,7 @@ function cells(record: PublicModelRecord | ToolRecord, includeApi = false): stri
   ]
 }
 function headings(label: string, includeApi = false) {
-  const apiCols = includeApi ? ['API Verified', 'API Matched ID'] : []
+  const apiCols = includeApi ? ['API Verified', 'API Matched ID', 'API Match Basis'] : []
   return ['Model', label, 'ID', 'Verified', 'Verified At', ...apiCols, 'Supported Methods', 'RPM', 'TPM', 'RPD']
 }
 function tables(dataset: PublicDataset) {
@@ -293,7 +314,7 @@ function details(dataset: PublicDataset) {
     ['Published at', dataset.publishedAt ?? 'null (unpublished)'], ['Tier', dataset.tier ?? 'null'],
   ]
 }
-const semantics = 'Rates are nonnegative integers (including zero), null / - for unknown, or "unlimited" / Unlimited for no cap. Missing IDs are null. Human verification (verified/verifiedAt) is authoritative; when present, apiVerified and apiMatchedId report independent Gemini API catalog checks (a differing apiMatchedId with apiVerified: false does not verify a wrong ID).'
+const semantics = 'Rates are nonnegative integers (including zero), null / - for unknown, or "unlimited" / Unlimited for no cap. Missing IDs are null. Human verification (verified/verifiedAt) is authoritative; when present, apiVerified, apiMatchedId and apiMatchBasis ("id", "displayName" or null) report independent Gemini API catalog checks. A "displayName" match verifies only apiMatchedId, never a differing owner id.'
 const links = '[JSON](/models.json) · [Markdown](/models.md) · [HTML](/models.html) · [Agent index](/llms.txt)'
 
 export function serializeDatasetJson(dataset: PublicDataset): string {
@@ -330,7 +351,7 @@ export function serializeLlmsTxt(dataset: PublicDataset): string {
   return '# Gemini Finder — agent index\n\n' +
     'Read /models.json for the canonical schema-versioned dataset. All public endpoints accept GET and HEAD without credentials, cookies or JavaScript.\n\n' +
     'The tier is free, tier-1, tier-2 or tier-3. Null publication time and tier indicate that no dataset has been published.\n\n' +
-    'Human verification (`verified` / `verifiedAt`) is authoritative and independent of automatic Gemini API catalog checks (`apiVerified` / `apiMatchedId`). When `apiVerified` is false and `apiMatchedId` is present, the stored `id` does not match the catalog (only a unique exact display name suggestion was found); never treat a suggestion as verifying a differing ID.\n\n' +
+    'Human verification (`verified` / `verifiedAt`) is authoritative and independent of automatic Gemini API catalog checks (`apiVerified` / `apiMatchedId` / `apiMatchBasis`). Exact ID matches use `apiMatchBasis: "id"`; unique exact display-name matches use `apiMatchBasis: "displayName"` and verify only `apiMatchedId`, never a differing owner `id`.\n\n' +
     serializeDatasetMarkdown(dataset)
 }
 

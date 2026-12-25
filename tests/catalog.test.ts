@@ -131,15 +131,16 @@ test('catalog client follows pagination, enforces safe options, caches and dedup
 
   const published: PublishedDataset = { ...sampleCandidate(), publishedAt: timestamp }
   const enriched = enrichDatasetWithCatalog(published, first)
-  assert.deepEqual(enriched.models.map(m => [m.id, m.verified, m.apiVerified, m.apiMatchedId]), [
-    ['models/gemini-2.5-flash', true, true, 'gemini-2.5-flash'],
-    ['wrong-pro-id', true, false, 'gemini-2.5-pro'],
-    [null, false, false, 'gemini-2.5-flash-lite'],
-    ['no-such-id', false, false, null],
-    [null, false, false, null],
+  assert.deepEqual(enriched.models.map(m => [m.id, m.verified, m.apiVerified, m.apiMatchedId, m.apiMatchBasis]), [
+    ['models/gemini-2.5-flash', true, true, 'gemini-2.5-flash', 'id'],
+    ['wrong-pro-id', true, true, 'gemini-2.5-pro', 'displayName'],
+    [null, false, true, 'gemini-2.5-flash-lite', 'displayName'],
+    ['no-such-id', false, false, null, null],
+    [null, false, false, null, null],
   ])
   assert.equal('apiVerified' in enriched.tools[0], false)
   assert.equal('apiMatchedId' in enriched.tools[0], false)
+  assert.equal('apiMatchBasis' in enriched.tools[0], false)
   assert.deepEqual(validatePublicDataset(enriched), enriched)
 
   currentTime += 10_001
@@ -210,12 +211,13 @@ test('handleDatasetRequest enriches public formats and publish responses without
       models: [
         { name: 'models/gemini-2.5-flash', displayName: 'Gemini Flash Exact' },
         { name: 'models/gemini-2.5-pro', displayName: 'Gemini Pro Conflict' },
+        { name: 'models/gemini-2.5-flash-lite', displayName: 'Gemini Lite Missing' },
       ],
     })),
   })
 
   const forged = sampleCandidate()
-  forged.models[0] = { ...forged.models[0], apiVerified: true, apiMatchedId: 'gemini-2.5-flash' } as typeof forged.models[0]
+  forged.models[0] = { ...forged.models[0], apiVerified: true, apiMatchedId: 'gemini-2.5-flash', apiMatchBasis: 'id' } as typeof forged.models[0]
   const forgedResp = await handleDatasetRequest(
     new Request('http://localhost/api/publish', {
       method: 'POST',
@@ -242,13 +244,27 @@ test('handleDatasetRequest enriches public formats and publish responses without
   assert.equal(publishResp.status, 200)
   const publishJson = validatePublicDataset(await publishResp.json())
   assert.equal(publishJson.models[0].apiVerified, true)
-  assert.equal(publishJson.models[1].apiVerified, false)
+  assert.equal(publishJson.models[0].apiMatchedId, 'gemini-2.5-flash')
+  assert.equal(publishJson.models[0].apiMatchBasis, 'id')
+  assert.equal(publishJson.models[1].id, 'wrong-pro-id')
+  assert.equal(publishJson.models[1].verified, true)
+  assert.equal(publishJson.models[1].apiVerified, true)
   assert.equal(publishJson.models[1].apiMatchedId, 'gemini-2.5-pro')
+  assert.equal(publishJson.models[1].apiMatchBasis, 'displayName')
+  assert.equal(publishJson.models[2].id, null)
+  assert.equal(publishJson.models[2].verified, false)
+  assert.equal(publishJson.models[2].apiVerified, true)
+  assert.equal(publishJson.models[2].apiMatchedId, 'gemini-2.5-flash-lite')
+  assert.equal(publishJson.models[2].apiMatchBasis, 'displayName')
+  assert.equal(publishJson.models[3].apiVerified, false)
+  assert.equal(publishJson.models[3].apiMatchedId, null)
+  assert.equal(publishJson.models[3].apiMatchBasis, null)
 
   assert.ok(stored)
   const persisted = validatePublishedDataset((stored as { data: PublishedDataset }).data)
   assert.equal('apiVerified' in persisted.models[0], false)
   assert.equal('apiMatchedId' in persisted.models[0], false)
+  assert.equal('apiMatchBasis' in persisted.models[0], false)
 
   for (const path of ['/models.json', '/models.md', '/models.html', '/llms.txt']) {
     const res = await handleDatasetRequest(new Request('http://localhost' + path), () => store, testToken, getCatalog)
@@ -260,15 +276,23 @@ test('handleDatasetRequest enriches public formats and publish responses without
     if (path === '/models.json') {
       const parsed = validatePublicDataset(JSON.parse(text))
       assert.equal(parsed.models[0].apiVerified, true)
-      assert.equal(parsed.models[1].apiVerified, false)
+      assert.equal(parsed.models[0].apiMatchBasis, 'id')
+      assert.equal(parsed.models[1].apiVerified, true)
+      assert.equal(parsed.models[1].apiMatchBasis, 'displayName')
+      assert.equal(parsed.models[2].apiVerified, true)
+      assert.equal(parsed.models[2].apiMatchBasis, 'displayName')
+      assert.equal(parsed.models[3].apiVerified, false)
+      assert.equal(parsed.models[3].apiMatchBasis, null)
     } else {
       assert.ok(text.includes('API Verified'))
       assert.ok(text.includes('API Matched ID'))
+      assert.ok(text.includes('API Match Basis'))
     }
     if (path === '/llms.txt') {
       assert.match(text, /authoritative/i)
       assert.match(text, /apiVerified/)
       assert.match(text, /apiMatchedId/)
+      assert.match(text, /apiMatchBasis/)
     }
   }
 
@@ -284,10 +308,24 @@ test('handleDatasetRequest enriches public formats and publish responses without
 
   assert.throws(() => validatePublicDataset({
     ...publishJson,
-    models: [{ ...publishJson.models[0], apiVerified: true, apiMatchedId: 'wrong-id' }, ...publishJson.models.slice(1)],
+    models: [{ ...publishJson.models[0], apiVerified: true, apiMatchedId: 'wrong-id', apiMatchBasis: 'id' }, ...publishJson.models.slice(1)],
+  }))
+  const { apiMatchedId: _omittedMatchedId, ...missingMatchedId } = publishJson.models[0]
+  assert.throws(() => validatePublicDataset({
+    ...publishJson,
+    models: [missingMatchedId, ...publishJson.models.slice(1)],
+  }))
+  const { apiMatchBasis: _omittedBasis, ...missingBasis } = publishJson.models[0]
+  assert.throws(() => validatePublicDataset({
+    ...publishJson,
+    models: [missingBasis, ...publishJson.models.slice(1)],
   }))
   assert.throws(() => validatePublicDataset({
     ...publishJson,
-    models: [{ ...publishJson.models[0], apiVerified: true }, ...publishJson.models.slice(1)],
+    models: [{ ...publishJson.models[0], apiMatchBasis: 'fuzzy' }, ...publishJson.models.slice(1)],
+  }))
+  assert.throws(() => validatePublicDataset({
+    ...publishJson,
+    models: [{ ...publishJson.models[3], apiVerified: false, apiMatchedId: 'gemini-2.5-pro', apiMatchBasis: 'displayName' }, ...publishJson.models.slice(4)],
   }))
 })

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { stripModelsPrefix } from '../src/metadata.ts'
-import type { PublicDataset, PublishedDataset } from '../src/storage.ts'
+import type { ApiMatchBasis, PublicDataset, PublishedDataset } from '../src/storage.ts'
 
 const MODELS_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models'
 const DEFAULT_TTL_MS = 5 * 60 * 1000
@@ -16,6 +16,7 @@ export interface CatalogIndex {
 export interface ApiMatch {
   apiVerified: boolean
   apiMatchedId: string | null
+  apiMatchBasis: ApiMatchBasis
 }
 
 export interface CatalogClientOptions {
@@ -169,10 +170,13 @@ export function matchCatalogModel(
 ): ApiMatch {
   const normalizedId = model.id !== null ? stripModelsPrefix(model.id) : null
   if (normalizedId !== null && catalog.ids.has(normalizedId)) {
-    return { apiVerified: true, apiMatchedId: normalizedId }
+    return { apiVerified: true, apiMatchedId: normalizedId, apiMatchBasis: 'id' }
   }
-  const suggestedId = catalog.uniqueDisplayNames.get(model.name) ?? null
-  return { apiVerified: false, apiMatchedId: suggestedId }
+  const matchedId = catalog.uniqueDisplayNames.get(model.name) ?? null
+  if (matchedId !== null) {
+    return { apiVerified: true, apiMatchedId: matchedId, apiMatchBasis: 'displayName' }
+  }
+  return { apiVerified: false, apiMatchedId: null, apiMatchBasis: null }
 }
 
 export function enrichDatasetWithCatalog(

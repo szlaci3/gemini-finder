@@ -116,6 +116,8 @@ An example model record illustrating the field types (example only):
 }
 ```
 
+When optional server-side catalog checking is configured, model records in public responses also include `apiVerified` (boolean), `apiMatchedId` (string or null), and `apiMatchBasis` (`"id"`, `"displayName"`, or null). Exact ID matches take precedence (`"id"`); a unique exact display-name match sets `apiMatchBasis: "displayName"` and verifies only `apiMatchedId`, never a differing stored `id`. Stored `id`, `verified`, and `verifiedAt` remain unchanged and human-authoritative.
+
 RPM is requests per minute, TPM is tokens per minute, and RPD is requests per day. Each is a nonnegative safe integer, null for an unknown limit (displayed as "-"), or the string "unlimited" (displayed as Unlimited). Zero is an exact zero limit. IDs and supported methods can be null when unknown, including explicit owner overrides. `supportedMethods` is otherwise an array of method identifiers. `verified` indicates owner verification of the ID; `verifiedAt` is the timestamp of the most recent verification toggle or null. Catalogue defaults begin unverified.
 
 An unpublished site returns HTTP 200 on all four endpoints with this canonical empty state:
@@ -138,6 +140,8 @@ There is no seeded publication. A storage outage returns an error instead of the
 The existing Netlify project builds with Node 24, `npm run build`, and the `dist` publish directory. Netlify Functions route the four public paths and `POST /api/publish`. The current production deploy reads and writes one site-wide Netlify Blobs key, `gemini-finder-public/dataset-v1.json`. Every other deploy uses its own deploy-scoped store. A preview starts empty and preview publications do not affect production.
 
 In the Netlify project's environment variables, configure `GEMINIFINDER_PUBLISH_TOKEN` for Functions. Generate a cryptographically random token of at least 32 characters (for example 32 random bytes encoded as hex) and keep it in the owner's password manager. Give Production and Deploy Previews different values, scoped to Functions where the account supports scoped variables. Keep it out of source, build commands, Vite-prefixed variables and URLs. Redeploy after configuring or rotating the secret. Publishing is disabled on the server when the secret is missing or shorter than 32 characters.
+
+Optionally, configure `GEMINIFINDER_API_KEY` for Functions only (never Vite-prefixed or exposed to the browser) to enrich public responses with live Gemini API catalog verification (`apiVerified`, `apiMatchedId`, `apiMatchBasis`) without modifying the stored dataset.
 
 1. Open the website and let it fetch the public dataset. If the browser already has a saved Gemini Finder snapshot, choose **Open saved local draft** to recover it. The draft's existing IDs, explicit null overrides, and notes are retained. The public dataset is displayed first even when a draft exists.
 2. Copy the full AI Studio rate limits page for the intended billing tier and paste it into **Import rate limits**. This parses the limit side of usage/limit cells. The resulting local draft contains limits only; the raw clipboard and usage are discarded. Reimport while reviewing a saved draft to keep its metadata, including overrides for temporarily absent models.
