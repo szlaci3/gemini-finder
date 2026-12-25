@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { isPaidOnly, parseLimits, parseTable, sortRows } from '../src/limits.ts'
+import { isPaidOnly, matchSearch, parseLimits, parseTable, sortRows } from '../src/limits.ts'
 import { importTable, restore } from '../src/storage.ts'
 
 const header = 'Model\tCategory\tRPM\tTPM\tRPD\tCharts'
@@ -154,3 +154,15 @@ test('restores a complete snapshot and keeps it through invalid imports and writ
     assert.equal(restore(), null)
   }
 })
+
+test('matches trimmed case-insensitive substrings of model name or metadata id', () => {
+  const row = { Model: 'Gemini 1.5 Flash', metadata: { id: 'models/gemini-1.5-flash-latest' } }
+  assert.equal(matchSearch(row, ''), true)
+  assert.equal(matchSearch(row, '   '), true)
+  assert.equal(matchSearch(row, 'flash'), true)
+  assert.equal(matchSearch(row, 'FLASH'), true)
+  assert.equal(matchSearch(row, '1.5-FLASH'), true)
+  assert.equal(matchSearch(row, 'models/'), true)
+  assert.equal(matchSearch(row, 'pro'), false)
+})
+

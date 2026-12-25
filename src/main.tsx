@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { columns, isPaidOnly, sortRows, toolColumns, type Sort, type Row, type ToolRow } from './limits.ts'
+import { columns, isPaidOnly, matchSearch, sortRows, toolColumns, type Sort, type Row, type ToolRow } from './limits.ts'
 import {
   buildCandidateFromSnapshot, DATASET_SOURCE, DATASET_TIERS, discardDraft, importTable, isValidTier,
   removedIdentities, restore, saveMetadata, snapshotFromDataset, validatePublishedDataset,
@@ -136,15 +136,16 @@ function App() {
   const [activeTable, setActiveTable] = useState<'Models' | 'Tools'>('Models')
 
   const [method, setMethod] = useState('')
+  const [search, setSearch] = useState('')
   const allModels = (data?.rows ?? []).map(row => displayRow(row, metadataFor(rowKey(row), data!.metadata)))
   const allTools = (data?.tools ?? []).map(row => displayRow(row, metadataFor(rowKey(row), data!.metadata)))
   const allRows = [...allModels, ...allTools]
   const duplicates = duplicateIds(allRows)
   const methods = [...new Set(allRows.flatMap(row => row.metadata.supportedGenerationMethods ?? []))].sort()
-  const visible = (row: DisplayRow) => (showPaidOnly || !isPaidOnly(row)) &&
+  const baseVisible = (row: DisplayRow) => (showPaidOnly || !isPaidOnly(row)) &&
     (!method || !!row.metadata.supportedGenerationMethods?.includes(method))
-  const models = allModels.filter(visible)
-  const tools = allTools.filter(visible)
+  const models = allModels.filter(row => baseVisible(row) && matchSearch(row, search))
+  const tools = allTools.filter(baseVisible)
   const hasTools = !!data?.tools.length
 
   async function loadPublication() {
@@ -172,6 +173,7 @@ function App() {
     setTier('')
     setActiveTable('Models')
     setMethod('')
+    setSearch('')
     setError('')
     setStatus('Opened saved local draft.')
   }
@@ -182,6 +184,7 @@ function App() {
     setToken('')
     setActiveTable('Models')
     setMethod('')
+    setSearch('')
     setError('')
     setStatus('Local draft kept in this browser.')
   }
@@ -232,6 +235,7 @@ function App() {
       setTier('')
       setActiveTable('Models')
       setMethod('')
+      setSearch('')
       setStatus('Published successfully. Your local draft and notes are still available.')
     } catch (reason) {
       setError((reason as Error).message)
@@ -266,6 +270,7 @@ function App() {
       setImportOpen(false)
       setActiveTable('Models')
       setMethod('')
+      setSearch('')
       setStatus('Imported ' + next.rows.length + ' model' + (next.rows.length === 1 ? '' : 's'))
     } catch (reason) {
       setError((reason as Error).message)
@@ -297,6 +302,9 @@ function App() {
           {method && !methods.includes(method) && <option>{method}</option>}
           {methods.map(value => <option key={value}>{value}</option>)}
         </select></label>
+        {(!hasTools || activeTable === 'Models') && (
+          <label className="method-filter">Search <input type="text" aria-label="Search models" className="cell-input" value={search} onChange={event => setSearch(event.target.value)} /></label>
+        )}
         <button className="small-button" aria-pressed={showPaidOnly} onClick={() => setShowPaidOnly(value => !value)}>
           {showPaidOnly ? 'Hide paid-only models' : 'Show paid-only models'}
         </button>

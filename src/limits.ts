@@ -48,6 +48,14 @@ export function isPaidOnly(row: Pick<Row, 'RPM' | 'TPM' | 'RPD'>) {
   return [row.RPM, row.TPM, row.RPD].every(value => value === '-' || limitValue(value) === 0)
 }
 
+export function matchSearch(row: { Model: string; metadata: { id: string | null } }, query: string): boolean {
+  const trimmed = query.trim().toLowerCase()
+  if (!trimmed) return true
+  const name = row.Model?.toLowerCase() ?? ''
+  const id = row.metadata?.id?.toLowerCase() ?? ''
+  return name.includes(trimmed) || id.includes(trimmed)
+}
+
 function nonempty(value: unknown) {
   return typeof value === 'string' && !!value.trim()
 }
